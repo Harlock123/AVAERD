@@ -1,0 +1,94 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:erd="using:AVAERD.Diagram"
+        x:Class="AVAERD.MainWindow"
+        Title="AVAERD"
+        Width="1400" Height="860" MinWidth="800" MinHeight="500">
+
+    <DockPanel>
+        <Menu DockPanel.Dock="Top">
+            <MenuItem Header="_File">
+                <MenuItem Header="_Connect to a Database…" InputGesture="Ctrl+Shift+O" HotKey="Ctrl+Shift+O" Click="Connect_Click" />
+                <MenuItem Header="Open a SQLite _File…" Click="OpenSqlite_Click" />
+                <MenuItem x:Name="mnuOpenDiagram" Header="_Open Diagram…" InputGesture="Ctrl+O" HotKey="Ctrl+O" Click="OpenDiagram_Click" />
+                <Separator />
+                <MenuItem Header="_Save Diagram" InputGesture="Ctrl+S" HotKey="Ctrl+S" Click="Save_Click" />
+                <MenuItem Header="Save Diagram _As…" InputGesture="Ctrl+Shift+S" HotKey="Ctrl+Shift+S" Click="SaveAs_Click" />
+                <Separator />
+                <MenuItem Header="_Export">
+                    <MenuItem Header="_SVG Image…" Click="ExportSvg_Click" />
+                    <MenuItem Header="_PNG Image…" Click="ExportPng_Click" />
+                    <MenuItem Header="_Mermaid Diagram…" Click="ExportMermaid_Click" />
+                    <MenuItem Header="Markdown _Data Dictionary…" Click="ExportMarkdown_Click" />
+                </MenuItem>
+                <MenuItem Header="Copy as Mer_maid" Click="CopyMermaid_Click" />
+                <Separator />
+                <MenuItem Header="E_xit" Click="Exit_Click" />
+            </MenuItem>
+            <MenuItem Header="_Edit">
+                <MenuItem Header="_Undo" InputGesture="Ctrl+Z" HotKey="Ctrl+Z" Click="Undo_Click" />
+                <MenuItem Header="_Redo" InputGesture="Ctrl+Y" HotKey="Ctrl+Y" Click="Redo_Click" />
+                <Separator />
+                <MenuItem Header="_Find a Table" InputGesture="Ctrl+F" HotKey="Ctrl+F" Click="Find_Click" />
+            </MenuItem>
+            <MenuItem Header="_View">
+                <MenuItem Header="_Arrange Automatically" InputGesture="Ctrl+L" HotKey="Ctrl+L" Click="Arrange_Click" />
+                <Separator />
+                <MenuItem Header="Zoom to _Fit" InputGesture="Ctrl+D0" HotKey="Ctrl+D0" Click="ZoomFit_Click" />
+                <MenuItem Header="Zoom _In" InputGesture="Ctrl+OemPlus" HotKey="Ctrl+OemPlus" Click="ZoomIn_Click" />
+                <MenuItem Header="Zoom _Out" InputGesture="Ctrl+OemMinus" HotKey="Ctrl+OemMinus" Click="ZoomOut_Click" />
+                <MenuItem Header="Actual _Size" InputGesture="Ctrl+D1" HotKey="Ctrl+D1" Click="ZoomReset_Click" />
+                <Separator />
+                <MenuItem x:Name="mnuAllColumns" Header="All _Columns" ToggleType="Radio" GroupName="detail" IsChecked="True" Click="Detail_Click" Tag="AllColumns" />
+                <MenuItem x:Name="mnuKeysOnly" Header="_Keys Only" ToggleType="Radio" GroupName="detail" Click="Detail_Click" Tag="KeysOnly" />
+                <MenuItem x:Name="mnuNameOnly" Header="Table _Names Only" ToggleType="Radio" GroupName="detail" Click="Detail_Click" Tag="NameOnly" />
+                <Separator />
+                <MenuItem x:Name="mnuShowTypes" Header="Show Column _Types" ToggleType="CheckBox" IsChecked="True" Click="ShowTypes_Click" />
+                <MenuItem x:Name="mnuShowLikely" Header="Show _Likely Relationships (not declared)" ToggleType="CheckBox" IsChecked="True" Click="ShowLikely_Click" />
+            </MenuItem>
+            <MenuItem Header="_Database">
+                <MenuItem Header="_Refresh Schema" InputGesture="F5" HotKey="F5" Click="Refresh_Click" />
+                <MenuItem Header="Find a _Join Path…" InputGesture="Ctrl+J" HotKey="Ctrl+J" Click="JoinPath_Click" />
+            </MenuItem>
+            <MenuItem Header="_Help">
+                <MenuItem Header="_Reading the Diagram" Click="Legend_Click" />
+                <MenuItem Header="_AI Agents (MCP)" Click="McpHelp_Click" />
+                <MenuItem Header="A_bout AVAERD" Click="About_Click" />
+            </MenuItem>
+        </Menu>
+
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource SystemControlBackgroundBaseLowBrush}" Padding="8,3">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock x:Name="txtStatus" Text="Connect to a database (File › Connect) or open a SQLite file or a saved diagram." FontSize="12" />
+                <TextBlock x:Name="txtZoom" Grid.Column="1" Text="100%" FontSize="12" Margin="12,0,0,0" />
+            </Grid>
+        </Border>
+
+        <Grid ColumnDefinitions="260,4,*,4,320">
+            <!-- Tables: find, show and hide -->
+            <DockPanel Grid.Column="0" Margin="8">
+                <TextBlock DockPanel.Dock="Top" Text="Tables" FontWeight="SemiBold" Margin="0,0,0,6" />
+                <TextBox x:Name="txtFilter" DockPanel.Dock="Top" Watermark="Filter by table or column name" TextChanged="Filter_TextChanged" Margin="0,0,0,6" />
+                <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <Button Content="Show All" Click="ShowAll_Click" Margin="0,0,4,4" Padding="8,3" FontSize="12" />
+                    <Button Content="Hide All" Click="HideAll_Click" Margin="0,0,4,4" Padding="8,3" FontSize="12" />
+                    <Button Content="Only Neighbours" Click="OnlyNeighbours_Click" Margin="0,0,4,4" Padding="8,3" FontSize="12"
+                            ToolTip.Tip="Show only the selected table and the tables it joins to" />
+                </WrapPanel>
+                <TextBlock x:Name="txtCounts" DockPanel.Dock="Bottom" FontSize="11" Opacity="0.7" Margin="0,6,0,0" TextWrapping="Wrap" />
+                <ListBox x:Name="lstTables" SelectionChanged="Tables_SelectionChanged" />
+            </DockPanel>
+
+            <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
+
+            <erd:ErdCanvas x:Name="canvas" Grid.Column="2" />
+
+            <GridSplitter Grid.Column="3" ResizeDirection="Columns" />
+
+            <!-- The selected table -->
+            <ScrollViewer Grid.Column="4">
+                <StackPanel x:Name="pnlDetails" Margin="10" Spacing="4" />
+            </ScrollViewer>
+        </Grid>
+    </DockPanel>
+</Window>

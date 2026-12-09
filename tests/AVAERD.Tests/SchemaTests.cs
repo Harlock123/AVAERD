@@ -1,0 +1,234 @@
+using System.Xml.Linq;
+using AVAERD.Diagram;
+using AVAERD.Export;
+using AVAERD.Model;
+
+namespace AVAERD.Tests;
+
+/// <summary>Reading samples/shop.db, and everything drawn and written from it.</summary>
+public class SchemaTests
+{
+    internal static string ShopDb => Path.Combine(AppContext.BaseDirectory, "shop.db");
+
+    internal static Schema Shop() => SchemaReader.Read(DbEngine.Sqlite, Db.SqliteFile(ShopDb));
+
+    [Fact]
+    public void ReadsTablesViewsAndColumns()
+    {
+        var s = Shop();
+        Assert.Equal("SQLite", s.Engine);
+        Assert.Equal("shop.db", s.Source);
+        Assert.Equal(18, s.Tables.Count(t => !t.IsView));
+        Assert.True(s.Get("order_totals").IsView);
+        var orders = s.Get("main.orders");
+        Assert.Equal(["order_id", "customer_id", "employee_id", "ship_address_id", "ordered_at", "status"], orders.Columns.Select(c => c.Name));
+        Assert.True(orders.Column("order_id")!.PrimaryKey);
+        Assert.False(orders.Column("order_id")!.Nullable);
+        Assert.True(orders.Column("employee_id")!.Nullable);
+        Assert.False(orders.Column("customer_id")!.Nullable);
+        Assert.Equal("NUMERIC(10, 2)", s.Get("products").Column("price")!.Type);
+    }
+
+    [Fact]
+    public void ReadsCompositeAndUniqueKeys()
+    {
+        var s = Shop();
+        Assert.Equal(["order_id", "line_no"], s.Get("order_lines").Columns.Where(c => c.PrimaryKey).Select(c => c.Name));
+        Assert.True(s.Get("products").IsUnique(["sku"]));
+        Assert.True(s.Get("customers").IsUnique(["email"]));
+        Assert.DoesNotContain(s.Get("import_staging").Columns, c => c.PrimaryKey);
+    }
+
+    [Fact]
+    public void ReadsForeignKeysWithTheirCardinality()
+    {
+        var s = Shop();
+        var declared = s.Relationships.Where(r => !r.Inferred).ToList();
+        Assert.Equal(23, declared.Count);
+
+        // A composite key stays one relationship, its columns in order.
+        var ret = Assert.Single(declared, r => r.FromTable == "main.returns");
+        Assert.Equal("main.order_lines", ret.ToTable);
+        Assert.Equal(["order_id", "line_no"], ret.FromColumns);
+        Assert.Equal(["order_id", "line_no"], ret.ToColumns);
+
+        // Self-references.
+        Assert.Single(declared, r => r.FromTable == "main.employees" && r.ToTable == "main.employees");
+        Assert.Single(declared, r => r.FromTable == "main.categories" && r.ToTable == "main.categories");
+
+        var profile = Assert.Single(declared, r => r.FromTable == "main.customer_profiles");
+        Assert.True(s.IsOneToOne(profile));
+        Assert.False(s.IsOptional(profile));
+
+        var shipTo = Assert.Single(declared, r => r.FromColumns.SequenceEqual(["ship_address_id"]));
+        Assert.True(s.IsOptional(shipTo));
+        Assert.False(s.IsOneToOne(shipTo));
+    }
+
+    [Fact]
+    public void FindsTheKeysNobodyDeclared()
+    {
+        var likely = Shop().Relationships.Where(r => r.Inferred).OrderBy(r => r.ToTable).ToList();
+        Assert.Equal(2, likely.Count);
+        Assert.All(likely, r => Assert.Equal("main.audit_log", r.FromTable));
+        Assert.Equal(["main.customers", "main.orders"], likely.Select(r => r.ToTable));
+    }
+
+    [Theory]
+    [InlineData("customer_id", "customer")]
+    [InlineData("CustomerID", "customer")]
+    [InlineData("CustomerId", "customer")]
+    [InlineData("order_fk", "order")]
+    [InlineData("paid", null)]
+    [InlineData("valid", null)]
+    [InlineData("id", null)]
+    [InlineData("name", null)]
+    public void KeyNames(string column, string? stem) => Assert.Equal(stem, Inference.Stem(column));
+
+    [Fact]
+    public void LayoutHasNoOverlapsAndParentsLeftOfChildren()
+    {
+        var d = new ErdDiagram(Shop());
+        var boxes = d.VisibleTables.Select(t => (t.FullName, Box: d.BoxOf(t))).ToList();
+        Assert.Equal(d.Schema.Tables.Count, d.Positions.Count);
+        for (var i = 0; i < boxes.Count; i++)
+            for (var j = i + 1; j < boxes.Count; j++)
+                Assert.False(boxes[i].Box.Intersects(boxes[j].Box), $"{boxes[i].FullName} overlaps {boxes[j].FullName}");
+        Assert.True(d.BoxOf(d.Schema.Get("regions")).Right < d.BoxOf(d.Schema.Get("customers")).X);
+        Assert.True(d.BoxOf(d.Schema.Get("orders")).Right < d.BoxOf(d.Schema.Get("order_lines")).X);
+    }
+
+    [Fact]
+    public void EveryRelationshipIsRoutedBetweenItsBoxes()
+    {
+        var d = new ErdDiagram(Shop());
+        var routes = Router.Route(d);
+        Assert.Equal(d.VisibleRelationships.Count(), routes.Count);
+        foreach (var (r, path) in routes)
+        {
+            Assert.True(path.Count >= 2);
+            var child = d.BoxOf(d.Schema.Get(r.FromTable));
+            var parent = d.BoxOf(d.Schema.Get(r.ToTable));
+            Assert.True(OnEdge(child, path[0]), $"{r} starts off its box");
+            Assert.True(OnEdge(parent, path[^1]), $"{r} ends off its box");
+            // Square corners: every segment is horizontal or vertical.
+            for (var i = 1; i < path.Count; i++)
+                Assert.True(Math.Abs(path[i].X - path[i - 1].X) < 0.01 || Math.Abs(path[i].Y - path[i - 1].Y) < 0.01);
+        }
+
+        static bool OnEdge(Box b, Pt p) => (Math.Abs(p.X - b.X) < 0.01 || Math.Abs(p.X - b.Right) < 0.01) && p.Y >= b.Y && p.Y <= b.Bottom;
+    }
+
+    [Fact]
+    public void DetailLevelsChangeTheBoxes()
+    {
+        var d = new ErdDiagram(Shop());
+        var customers = d.Schema.Get("customers");
+        var all = d.BoxOf(customers).H;
+        d.Detail = Detail.KeysOnly;
+        Assert.Equal(["customer_id", "region_id"], d.ShownColumns(customers).Select(c => c.Name));
+        Assert.True(d.BoxOf(customers).H < all);
+        d.Detail = Detail.NameOnly;
+        Assert.Equal(Metrics.HeaderHeight, d.BoxOf(customers).H);
+    }
+
+    [Fact]
+    public void HiddenTablesAndLikelyLinesAreLeftOut()
+    {
+        var d = new ErdDiagram(Shop());
+        var total = d.VisibleRelationships.Count();
+        d.ShowLikely = false;
+        Assert.Equal(total - 2, d.VisibleRelationships.Count());
+        d.Hidden.Add("main.orders");
+        Assert.DoesNotContain(d.VisibleRelationships, r => r.FromTable == "main.orders" || r.ToTable == "main.orders");
+        Assert.DoesNotContain(Scene.Build(d).Groups, g => g.Key == "table:main.orders");
+    }
+
+    [Fact]
+    public void SvgIsWellFormedAndDrawsEveryTable()
+    {
+        var d = new ErdDiagram(Shop());
+        var svg = XDocument.Parse(SvgExport.Write(d));
+        XNamespace ns = "http://www.w3.org/2000/svg";
+        var keys = svg.Descendants(ns + "g").Select(g => (string?)g.Attribute("data-key")).Where(k => k != null).ToList();
+        Assert.Equal(d.Schema.Tables.Count, keys.Count(k => k!.StartsWith("table:")));
+        Assert.Equal(d.VisibleRelationships.Count(), keys.Count(k => k!.StartsWith("rel:")));
+        Assert.Contains(svg.Descendants(ns + "polyline"), p => (string?)p.Attribute("stroke-dasharray") != null);
+    }
+
+    [Fact]
+    public void MermaidHasEntitiesAndCardinalities()
+    {
+        var m = MermaidExport.Write(new ErdDiagram(Shop()));
+        Assert.StartsWith("erDiagram\n", m);
+        Assert.Contains("    orders ||--o{ order_lines : \"order_id\"", m);
+        Assert.Contains("    addresses |o--o{ orders : \"ship_address_id\"", m);
+        Assert.Contains("    customers ||--o| customer_profiles : \"customer_id\"", m);
+        Assert.Contains("    orders |o..o{ audit_log : \"likely order_id\"", m);
+        Assert.Contains("        NUMERIC_10_2 price \"not null\"", m);
+        Assert.Contains("        INTEGER order_id PK, FK \"not null\"", m);
+    }
+
+    [Fact]
+    public void MarkdownDictionaryListsKeysAndReferences()
+    {
+        var md = MarkdownExport.Write(new ErdDiagram(Shop()));
+        Assert.Contains("## main.import_staging\n\n**No primary key.**", md);
+        Assert.Contains("| ship_address_id | INTEGER | yes | FK | main.addresses.address_id |", md);
+        Assert.Contains("| order_id | INTEGER | yes | FK | main.orders.order_id (likely) |", md);
+        Assert.Contains("Unique: sku.", md);
+    }
+
+    [Fact]
+    public void JoinPathsGoBothWaysAndWriteSql()
+    {
+        var s = Shop();
+        var path = JoinPath.Find(s, "shipment_items", "customers", includeInferred: false)!;
+        Assert.Equal(["main.order_lines", "main.orders", "main.customers"], path.Select(p => p.Table));
+        var sql = JoinPath.Sql(s, "shipment_items", path);
+        Assert.Equal("""
+            FROM "shipment_items" t0
+            JOIN "order_lines" t1 ON t1."order_id" = t0."order_id" AND t1."line_no" = t0."line_no"
+            JOIN "orders" t2 ON t2."order_id" = t1."order_id"
+            JOIN "customers" t3 ON t3."customer_id" = t2."customer_id"
+            """.ReplaceLineEndings("\n"), sql);
+
+        // Parent to child.
+        Assert.Equal(["main.products", "main.stock"], JoinPath.Find(s, "categories", "stock")!.Select(p => p.Table));
+        Assert.Null(JoinPath.Find(s, "import_staging", "orders"));
+        Assert.Null(JoinPath.Find(s, "audit_log", "orders", includeInferred: false));
+        Assert.Single(JoinPath.Find(s, "audit_log", "orders")!);
+    }
+
+    [Fact]
+    public void DiagramFilesRoundTripWithoutPasswords()
+    {
+        var d = new ErdDiagram(Shop()) { Detail = Detail.KeysOnly, ShowTypes = false };
+        d.Hidden.Add("main.import_staging");
+        d.Positions["main.orders"] = new Pt(1234, 567);
+        var json = d.ToJson(DbEngine.PostgreSql, "Host=db;Database=shop;Username=me;Password=hunter2");
+        Assert.DoesNotContain("hunter2", json);
+        var (back, connection) = ErdDiagram.FromJson(json);
+        Assert.Equal("host=db;database=shop;username=me", connection.ToLowerInvariant());
+        Assert.Equal(Detail.KeysOnly, back.Detail);
+        Assert.False(back.ShowTypes);
+        Assert.Contains("main.import_staging", back.Hidden);
+        Assert.Equal(new Pt(1234, 567), back.Positions["main.orders"]);
+        Assert.Equal(d.Schema.Relationships.Count, back.Schema.Relationships.Count);
+        Assert.True(back.Schema.IsOneToOne(back.Schema.Relationships.Single(r => r.FromTable == "main.customer_profiles")));
+    }
+
+    [Fact]
+    public void RefreshKeepsPositionsAndPlacesNewTables()
+    {
+        var d = new ErdDiagram(Shop());
+        d.Positions["main.orders"] = new Pt(5000, 5000);
+        var schema = Shop();
+        schema.Tables.RemoveAll(t => t.Name == "payments");
+        schema.Tables.Add(new Table { Schema = "main", Name = "coupons", Columns = [new Column { Name = "coupon_id", Type = "INTEGER", PrimaryKey = true }] });
+        d.Refresh(schema);
+        Assert.Equal(new Pt(5000, 5000), d.Positions["main.orders"]);
+        Assert.False(d.Positions.ContainsKey("main.payments"));
+        Assert.True(d.Positions.ContainsKey("main.coupons"));
+    }
+}

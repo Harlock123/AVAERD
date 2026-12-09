@@ -1,0 +1,66 @@
+# AGENTS.md
+
+Notes for anyone, human or AI agent, changing this code. `README.md` covers the features; this file covers how
+the code is put together and the rules that keep it working.
+
+## What this is
+
+An entity-relationship diagram tool for SQL Server, PostgreSQL and SQLite, in C# on .NET 10 and Avalonia 11.3. It
+reads a database's catalogue into a `Schema`, lays it out, and draws it in crow's-foot notation in the window,
+as SVG and as PNG; it also writes Mermaid and Markdown, and serves MCP tools (`--mcp`) for AI agents.
+
+## Commands
+
+```bash
+dotnet build AVAERD.sln
+dotnet test AVAERD.sln                 # SQLite always; PostgreSQL and SQL Server with AVAERD_TEST_POSTGRES / _SQLSERVER
+dotnet run --project AVAERD -- samples/shop.db
+dotnet run --project AVAERD -- --mcp   # the MCP server on stdio (--root FOLDER)
+AVAERD_SHOTS=/tmp/shots dotnet test --filter RenderTests   # the README's pictures
+sqlite3 samples/shop.db < samples/shop.sql                 # rebuild the sample (delete shop.db first)
+```
+
+## Layout
+
+- `Model/Schema.cs`: `Schema`, `Table`, `Column`, `Relationship`. Tables are named `schema.name`
+  (`main.` for SQLite). `Schema.Find`/`Get` accept the bare name when it's unambiguous. Cardinality is worked out
+  from the keys, not stored: `IsOptional` (a child key column is nullable), `IsOneToOne` (the child's key columns
+  are unique).
+- `Model/SchemaReader.cs`: one reader per engine, a handful of catalogue queries each, then `Inference`. The only
+  code that queries a catalogue. `Model/Db.cs`: connections, the only code that knows the ADO.NET providers.
+- `Model/Inference.cs`: likely relationships, marked `Inferred`. `Model/JoinPath.cs`: breadth-first search over
+  relationships in both directions, and the SQL.
+- `Diagram/Diagram.cs`: `ErdDiagram` (schema + positions + hidden + options) and the `.erd` file format.
+  `Metrics.cs`: every size; text is laid out by character count with a monospaced font so nothing needs measuring.
+  `AutoLayout.cs`: layered layout per connected group, then packing. `Scene.cs`: `Scene.Build` turns a diagram into
+  primitive shapes, and `Router` makes the lines. `ErdCanvas.cs`: `SceneRenderer` (Avalonia drawing, PNG) and
+  the interactive `ErdCanvas`.
+- `Export/Exporters.cs`: SVG (from the same `Scene`), Mermaid, Markdown.
+- `Mcp/ErdServer.cs`: the server (ModelContextProtocol.Core over stdio) and `ErdTools`, its tools.
+- `MainWindow.axaml(.cs)`, `Dialogs.cs`, `ConnectionStringDialog` (copied from AVAQueryBuilder; fix both).
+- `tests/AVAERD.Tests`: `SchemaTests` (the sample, layout, routing, exports, files), `McpTests` (tools and the
+  protocol), `RenderTests` (the window and PNG on Avalonia.Headless: one test, because the UI thread is the thread
+  that set Avalonia up), `EngineTests` (real PostgreSQL and SQL Server, skipped without servers).
+
+## Rules that keep it working
+
+- **One picture, three outputs.** The window, SVG and PNG all draw `Scene.Build`. Change how something looks there,
+  not in a renderer. Sizes come from `Metrics` only.
+- **Never read rows.** Catalogue queries only; SQLite files open read-only (`Db.SqliteFile`). The MCP tools say so
+  to agents; keep it true.
+- **Never save passwords.** `.erd` files keep the connection through `Db.WithoutPassword`; Refresh asks again.
+- **Keep old `.erd` files loading.** Add properties as optional; bump `Version` only for a change older builds
+  can't read (they refuse newer versions).
+- **Composite keys stay together**, their columns in the key's order (not the table's), in every reader.
+- **Every engine reads the same schema the same way.** `EngineTests.Check` runs the same assertions on PostgreSQL
+  and SQL Server; run it with servers (README) after touching a reader.
+- **MCP tools**: a `[Description]` on the tool and every parameter (snake_case), a place in
+  `McpTests.ServesTheProtocol`'s list, paths through `ErdTools.InsideRoot`.
+- **Text in the window that may contain `_`** goes in a `TextBlock`, not as a string `Content`, which treats `_`
+  as an access key.
+
+## Making a change
+
+- `dotnet test` with both servers up if you touched `SchemaReader`.
+- Look at the pictures (`AVAERD_SHOTS`) if you touched layout, routing or drawing.
+- Update `README.md` (and its pictures) to match.
