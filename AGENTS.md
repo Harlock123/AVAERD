@@ -28,7 +28,8 @@ sqlite3 samples/shop.db < samples/shop.sql                 # rebuild the sample 
   are unique).
 - `Model/SchemaReader.cs`: one reader per engine, a handful of catalogue queries each, then `Inference`. The only
   code that queries a catalogue. `Model/Db.cs`: connections, the only code that knows the ADO.NET providers.
-- `Model/Inference.cs`: likely relationships, marked `Inferred`. `Model/JoinPath.cs`: breadth-first search over
+- `Model/Inference.cs`: implied ("likely" in code and MCP) relationships, marked `Inferred`; `samples/legacy.db`
+  and `SchemaTests.FindsImpliedRelationshipsInADatabaseThatDeclaresNone` pin down what it should find. `Model/JoinPath.cs`: breadth-first search over
   relationships in both directions, and the SQL.
 - `Diagram/Diagram.cs`: `ErdDiagram` (schema + positions + hidden + options) and the `.erd` file format.
   `Metrics.cs`: every size; text is laid out by character count with a monospaced font so nothing needs measuring.

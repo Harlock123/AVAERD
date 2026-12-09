@@ -44,7 +44,7 @@
                 <MenuItem x:Name="mnuNameOnly" Header="Table _Names Only" ToggleType="Radio" GroupName="detail" Click="Detail_Click" Tag="NameOnly" />
                 <Separator />
                 <MenuItem x:Name="mnuShowTypes" Header="Show Column _Types" ToggleType="CheckBox" IsChecked="True" Click="ShowTypes_Click" />
-                <MenuItem x:Name="mnuShowLikely" Header="Show _Likely Relationships (not declared)" ToggleType="CheckBox" IsChecked="True" Click="ShowLikely_Click" />
+                <MenuItem x:Name="mnuShowLikely" Header="Show _Implied Relationships (not declared)" InputGesture="Ctrl+I" HotKey="Ctrl+I" ToggleType="CheckBox" Click="ShowLikely_Click" />
             </MenuItem>
             <MenuItem Header="_Database">
                 <MenuItem Header="_Refresh Schema" InputGesture="F5" HotKey="F5" Click="Refresh_Click" />

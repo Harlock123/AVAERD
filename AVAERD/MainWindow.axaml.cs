@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using Avalonia.Platform.Storage;
 using AVAERD.Diagram;
 using AVAERD.Export;
@@ -105,8 +106,8 @@ public partial class MainWindow : Window
             _engine = engine;
             _connection = connection;
             _path = null;
-            Show(new ErdDiagram(schema));
-            Status($"{schema.Source}: {Summary(schema)}.");
+            Show(new ErdDiagram(schema) { ShowLikely = false });
+            Status($"{schema.Source}: {Summary(schema)}.{ImpliedHint(schema)}");
         }
         catch (Exception ex)
         {
@@ -182,7 +183,10 @@ public partial class MainWindow : Window
 
     private static string Summary(Schema s) =>
         $"{Count(s.Tables.Count(t => !t.IsView), "table")}, {Count(s.Tables.Count(t => t.IsView), "view")}, {Count(s.Relationships.Count(r => !r.Inferred), "foreign key")}" +
-        (s.Relationships.Any(r => r.Inferred) ? $", {Count(s.Relationships.Count(r => r.Inferred), "likely key")} not declared" : "");
+        (s.Relationships.Any(r => r.Inferred) ? $", {Count(s.Relationships.Count(r => r.Inferred), "implied relationship")} not declared" : "");
+
+    private string ImpliedHint(Schema s) =>
+        _diagram is { ShowLikely: false } && s.Relationships.Any(r => r.Inferred) ? " View › Show Implied Relationships (Ctrl+I) draws them." : "";
 
     private static string Count(int n, string noun) => $"{n} {noun}{(n == 1 ? "" : "s")}";
 
@@ -377,9 +381,17 @@ public partial class MainWindow : Window
     private void ShowLikely_Click(object? sender, RoutedEventArgs e)
     {
         if (_diagram == null) return;
+        // A click on the menu has already ticked it; the Ctrl+I hot key hasn't.
+        var show = mnuShowLikely.IsChecked;
+        if (show == _diagram.ShowLikely) show = !show;
         Checkpoint();
-        _diagram.ShowLikely = mnuShowLikely.IsChecked;
+        _diagram.ShowLikely = show;
+        mnuShowLikely.IsChecked = show;
         Changed();
+        var n = _diagram.VisibleRelationships.Count(r => r.Inferred);
+        Status(show
+            ? $"Showing {Count(n, "implied relationship")} in green: columns named like another table's key that the database doesn't declare."
+            : "Implied relationships hidden: only declared foreign keys are drawn.");
     }
 
     // ---------- The table list ----------
@@ -524,12 +536,13 @@ public partial class MainWindow : Window
 
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(0, 0, 0, 8) };
         var fks = s.ForeignKeyColumns(table.FullName, _diagram.ShowLikely);
+        var declared = s.ForeignKeyColumns(table.FullName, includeInferred: false);
         for (var i = 0; i < table.Columns.Count; i++)
         {
             var c = table.Columns[i];
             grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             var mark = (c.PrimaryKey ? "PK " : "") + (fks.Contains(c.Name) ? "FK" : "");
-            AddCell(grid, i, 0, mark.Trim(), 11, c.PrimaryKey ? Brushes.DarkGoldenrod : Brushes.SteelBlue, FontWeight.Bold);
+            AddCell(grid, i, 0, mark.Trim(), 11, c.PrimaryKey ? Brushes.DarkGoldenrod : declared.Contains(c.Name) ? Brushes.SteelBlue : ImpliedBrush, FontWeight.Bold);
             AddCell(grid, i, 1, c.Name, 13, null, c.PrimaryKey ? FontWeight.SemiBold : FontWeight.Normal);
             AddCell(grid, i, 2, c.Type + (c.Nullable ? " null" : ""), 11, Brushes.Gray, FontWeight.Normal);
         }
@@ -539,13 +552,15 @@ public partial class MainWindow : Window
         if (unique.Count > 0)
             pnlDetails.Children.Add(new TextBlock { Text = "Unique: " + string.Join("; ", unique.Select(k => string.Join(", ", k))), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
 
-        var outgoing = s.Relationships.Where(r => r.FromTable.Equals(table.FullName, StringComparison.OrdinalIgnoreCase)).ToList();
-        var incoming = s.Relationships.Where(r => r.ToTable.Equals(table.FullName, StringComparison.OrdinalIgnoreCase)).ToList();
+        var outgoing = s.Relationships.Where(r => (_diagram.ShowLikely || !r.Inferred) && r.FromTable.Equals(table.FullName, StringComparison.OrdinalIgnoreCase)).ToList();
+        var incoming = s.Relationships.Where(r => (_diagram.ShowLikely || !r.Inferred) && r.ToTable.Equals(table.FullName, StringComparison.OrdinalIgnoreCase)).ToList();
         AddRelationships("Refers to", outgoing, r => r.ToTable, r => $"{string.Join(", ", r.FromColumns)} → {Short(r.ToTable)}.{string.Join(", ", r.ToColumns)}");
         AddRelationships("Referred to by", incoming, r => r.FromTable, r => $"{Short(r.FromTable)}.{string.Join(", ", r.FromColumns)}{(s.IsOneToOne(r) ? "  (one-to-one)" : "")}");
         if (outgoing.Count + incoming.Count == 0)
-            pnlDetails.Children.Add(new TextBlock { Text = "No relationships, declared or likely.", Opacity = 0.7, FontSize = 12 });
+            pnlDetails.Children.Add(new TextBlock { Text = _diagram.ShowLikely || !s.Relationships.Any(r => r.Inferred && (r.FromTable.Equals(table.FullName, StringComparison.OrdinalIgnoreCase) || r.ToTable.Equals(table.FullName, StringComparison.OrdinalIgnoreCase))) ? "No relationships, declared or implied." : "No declared relationships. View › Show Implied Relationships (Ctrl+I) shows the ones its column names imply.", Opacity = 0.7, FontSize = 12 });
     }
+
+    private static readonly IBrush ImpliedBrush = new ImmutableSolidColorBrush(Color.Parse(Scene.LikelyLine));
 
     private static string Short(string fullName) => fullName.Split('.', 2) is [var schema, var name] && schema is "main" or "dbo" or "public" ? name : fullName;
 
@@ -557,7 +572,7 @@ public partial class MainWindow : Window
         {
             var button = new Button
             {
-                Content = new TextBlock { Text = text(r) + (r.Inferred ? "  (likely, not declared)" : ""), TextWrapping = TextWrapping.Wrap, FontSize = 12 },
+                Content = new TextBlock { Text = text(r) + (r.Inferred ? "  (implied, not declared)" : ""), TextWrapping = TextWrapping.Wrap, FontSize = 12 },
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Left,
                 Padding = new Thickness(6, 3),
@@ -603,7 +618,7 @@ public partial class MainWindow : Window
           • Two bars at the parent: every child row has exactly one parent.
           • A circle and a bar at the parent: the key may be empty, so a child may have no parent.
 
-        Dashed grey lines are likely relationships: columns named like another table's key (customer_id, CustomerID) that the database doesn't declare. View › Show Likely Relationships hides them.
+        Dashed green lines are implied relationships, which the database doesn't declare (often on purpose, so rows can be inserted in any order) but its column names do: MEMBERID, MemberId or member_id referring to MEMBER's key, when the types fit. Their FK marks are green too. View › Show Implied Relationships (Ctrl+I) switches them on and off; a saved diagram remembers the choice.
 
         Click a table to light up its relationships, drag to move it, and use the panel on the left to show and hide tables.
         """);

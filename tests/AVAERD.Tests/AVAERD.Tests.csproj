@@ -24,5 +24,6 @@
 
   <ItemGroup>
     <None Include="..\..\samples\shop.db" Link="shop.db" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\samples\legacy.db" Link="legacy.db" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

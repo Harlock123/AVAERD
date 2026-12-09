@@ -83,7 +83,52 @@ public class SchemaTests
     [InlineData("valid", null)]
     [InlineData("id", null)]
     [InlineData("name", null)]
+    [InlineData("MEMBERID", "member")]
+    [InlineData("member_no", "member")]
+    [InlineData("memberid", null)]
     public void KeyNames(string column, string? stem) => Assert.Equal(stem, Inference.Stem(column));
+
+    internal static Schema Legacy() => SchemaReader.Read(DbEngine.Sqlite, Db.SqliteFile(Path.Combine(AppContext.BaseDirectory, "legacy.db")));
+
+    [Fact]
+    public void FindsImpliedRelationshipsInADatabaseThatDeclaresNone()
+    {
+        var s = Legacy();
+        Assert.DoesNotContain(s.Relationships, r => !r.Inferred);
+        var found = s.Relationships.Select(r => $"{r.FromTable}.{r.FromColumns[0]} -> {r.ToTable}.{r.ToColumns[0]}").Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(
+        [
+            "main.CLAIM.MEMBERID -> main.MEMBER.ID",
+            "main.CLAIM.ProviderID -> main.PROVIDER.ProviderID",
+            "main.MEMBER.PlanID -> main.tblPlan.PlanID",
+            "main.MEMBER_ADDRESS.MemberId -> main.MEMBER.ID",
+            "main.NOTE.member_id -> main.MEMBER.ID",
+            "main.PAYMENT.claimid -> main.CLAIM.CLAIMID",
+        ], found);
+    }
+
+    [Theory]
+    [InlineData("INTEGER", "bigint", true)]
+    [InlineData("int4", "serial", true)]
+    [InlineData("numeric(10,0)", "int", true)]
+    [InlineData("TEXT", "INTEGER", false)]
+    [InlineData("nvarchar(20)", "varchar(10)", true)]
+    [InlineData("uniqueidentifier", "uuid", true)]
+    [InlineData("uuid", "int", false)]
+    [InlineData("", "int", true)]
+    public void KeyTypesMustFit(string a, string b, bool fits) => Assert.Equal(fits, Inference.SameKind(a, b));
+
+    [Fact]
+    public void ImpliedRelationshipsShowOnlyWhenSwitchedOn()
+    {
+        var d = new ErdDiagram(Legacy()) { ShowLikely = false };
+        Assert.Empty(d.VisibleRelationships);
+        Assert.DoesNotContain(Scene.Build(d).Groups, g => g.Key.StartsWith("rel:"));
+        d.ShowLikely = true;
+        var lines = Scene.Build(d).Groups.Where(g => g.Key.StartsWith("rel:")).ToList();
+        Assert.Equal(6, lines.Count);
+        Assert.All(lines, g => Assert.Contains(g.Prims, p => p is LinePrim { Dashed: true, Stroke: Scene.LikelyLine }));
+    }
 
     [Fact]
     public void LayoutHasNoOverlapsAndParentsLeftOfChildren()

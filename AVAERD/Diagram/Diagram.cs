@@ -54,7 +54,10 @@ public sealed class ErdDiagram
     public Detail Detail { get; set; } = Detail.AllColumns;
     public bool ShowTypes { get; set; } = true;
 
-    /// <summary>Draw relationships guessed from column names (dashed), as well as the declared ones.</summary>
+    /// <summary>
+    /// Draw the relationships the database implies but doesn't declare (found from column names: MEMBERID refers to
+    /// MEMBER.ID), dashed and in their own colour, as well as the declared ones. The window starts with them off.
+    /// </summary>
     public bool ShowLikely { get; set; } = true;
 
     public ErdDiagram() { }

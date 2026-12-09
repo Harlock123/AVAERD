@@ -31,7 +31,8 @@ public sealed class Scene
     public const string Faint = "#7b8794";
     public const string Line = "#52606d";
     public const string Accent = "#e8590c";
-    public const string LikelyLine = "#9aa5b1";
+    /// <summary>Implied relationships (not declared, found from column names) and their FK marks.</summary>
+    public const string LikelyLine = "#0b9e75";
     private const string RowStripe = "#f5f7fa";
     private const string BoxStroke = "#9aa5b1";
 
@@ -74,6 +75,7 @@ public sealed class Scene
             };
             var columns = d.ShownColumns(t);
             var fks = d.Schema.ForeignKeyColumns(t.FullName, d.ShowLikely);
+            var declared = d.Schema.ForeignKeyColumns(t.FullName, includeInferred: false);
             for (var i = 0; i < columns.Count; i++)
             {
                 var c = columns[i];
@@ -82,7 +84,7 @@ public sealed class Scene
                 if (i % 2 == 1) prims.Add(new RectPrim(new Box(box.X + 1, top, box.W - 2, Metrics.RowHeight), RowStripe, null));
                 var mark = c.PrimaryKey && fks.Contains(c.Name) ? "PF" : c.PrimaryKey ? "PK" : fks.Contains(c.Name) ? "FK" : "";
                 if (mark.Length > 0)
-                    prims.Add(new TextPrim(box.X + Metrics.PadX, baseline, mark, c.PrimaryKey ? "#b7791f" : "#2f6db5", 9.5, Bold: true));
+                    prims.Add(new TextPrim(box.X + Metrics.PadX, baseline, mark, c.PrimaryKey ? "#b7791f" : declared.Contains(c.Name) ? "#2f6db5" : LikelyLine, 9.5, Bold: true));
                 prims.Add(new TextPrim(box.X + Metrics.PadX + Metrics.KeyMarkWidth, baseline, c.Name, Ink, Metrics.FontSize, Bold: c.PrimaryKey, Italic: c.Nullable && !c.PrimaryKey));
                 if (d.ShowTypes)
                     prims.Add(new TextPrim(box.Right - Metrics.PadX, baseline, c.Type, Faint, 11, Anchor: "end"));

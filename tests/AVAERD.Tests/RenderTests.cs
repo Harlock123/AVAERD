@@ -43,7 +43,13 @@ public class RenderTests
         Assert.Contains("Refers to", texts);
         Assert.Contains("Referred to by", texts);
         Assert.Contains(texts, t => t != null && t.StartsWith("customer_id → customers.customer_id"));
-        Assert.Contains(texts, t => t != null && t.Contains("audit_log.order_id") && t.Contains("likely"));
+        // Implied relationships start hidden; the menu's hot key (Ctrl+I) shows them, in the panel too.
+        Assert.False(window.mnuShowLikely.IsChecked);
+        Assert.DoesNotContain(texts, t => t != null && t.Contains("audit_log.order_id"));
+        window.mnuShowLikely.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.MenuItem.ClickEvent));
+        Assert.True(window.mnuShowLikely.IsChecked);
+        texts = details.GetLogicalDescendants().OfType<Avalonia.Controls.TextBlock>().Select(t => t.Text).ToList();
+        Assert.Contains(texts, t => t != null && t.Contains("audit_log.order_id") && t.Contains("implied"));
         if (Environment.GetEnvironmentVariable("AVAERD_SHOTS") is { Length: > 0 } shots)
         {
             // The README's picture of the window: a wide window, fitted, with orders selected.
@@ -67,5 +73,10 @@ public class RenderTests
             Assert.True(bytes.Length > 10_000, $"{path} is only {bytes.Length} bytes");
             Assert.Equal([0x89, 0x50, 0x4E, 0x47], bytes[..4]);
         }
+        // A database that declares no keys, with its implied relationships drawn.
+        var legacy = new ErdDiagram(SchemaTests.Legacy()) { ShowLikely = true };
+        var implied = Path.Combine(folder, "legacy-implied.png");
+        SceneRenderer.SavePng(legacy, implied, scale: 1.5);
+        Assert.True(new FileInfo(implied).Length > 10_000);
     }
 }

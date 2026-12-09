@@ -20,9 +20,14 @@ executable, and doubles as an MCP server so an AI agent can read and explain a s
 - **Automatic layout.** Parents (lookups, referenced tables) on the left, children to their right; connected
   groups packed together, unrelated tables in a grid. Lines are square-cornered and routed through the gaps
   between tables wherever they can be. *View › Arrange Automatically* (Ctrl+L) lays it out again.
-- **Likely relationships.** Columns named like another table's key (`orders.customer_id` and
-  `customers.customer_id`, or `CustomerID` and a `Customers` table) that the database doesn't declare are drawn
-  dashed. Legacy databases are full of them. *View › Show Likely Relationships* turns them off.
+- **Implied relationships.** Many databases leave foreign keys undeclared on purpose, so rows can be loaded in any
+  order, but their column names still say how tables join: `MEMBER.ID` and `CLAIM.MEMBERID`, `MemberId` or
+  `member_id`; `orders.customer_id` and `customers.customer_id`. *View › Show Implied Relationships* (Ctrl+I)
+  draws them as dashed green lines, with green FK marks. A column counts when its type fits the other table's
+  key (whole numbers, text or GUIDs), its name is the key's name or the table's name with a key ending (`ID`,
+  `_id`, `_fk`, `No`, `_code`…, with `tbl` prefixes and plurals allowed), and only one table fits. A table that
+  declares no primary key still has one if it has a one-column unique key or a column called `ID` or named after
+  it. They start hidden; a saved diagram remembers the setting.
 - **Explore.** Drag tables, pan, zoom about the pointer. Click a table to light up its relationships and see its
   columns, unique keys and what it refers to and what refers to it; click a relationship to go there. Filter
   the table list by table or column name, show and hide tables, or keep only the selected table's neighbours.
@@ -37,6 +42,8 @@ executable, and doubles as an MCP server so an AI agent can read and explain a s
 - **Undo and redo** for moving, arranging, hiding and options.
 
 ![The sample database with keys only](docs/images/AVAERD-keys.png)
+
+![A legacy database that declares no keys, with its implied relationships shown](docs/images/AVAERD-implied.png)
 
 ## Getting it
 
@@ -111,13 +118,13 @@ tag makes a proper release.
 ```
 AVAERD/
   Model/        Schema (tables, columns, keys, relationships), SchemaReader (the three catalogues),
-                Inference (likely relationships), JoinPath, Db (connections)
+                Inference (implied relationships), JoinPath, Db (connections)
   Diagram/      ErdDiagram (positions, hidden tables, options, .erd files), Metrics, AutoLayout,
                 Scene (shapes, crow's feet) and Router (lines), ErdCanvas and SceneRenderer (Avalonia)
   Export/       SVG, Mermaid and Markdown
   Mcp/          The MCP server and its tools
   MainWindow, ConnectionStringDialog, Dialogs (message, question, join path)
-samples/        shop.sql and the shop.db it builds
+samples/        shop.sql and legacy.sql (no declared keys), and the .db files they build
 tests/          xUnit v3: the sample schema, layout, routing, exports, files, MCP, the window, both servers
 ```
 

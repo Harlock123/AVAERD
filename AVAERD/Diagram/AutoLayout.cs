@@ -14,7 +14,9 @@ public static class AutoLayout
     {
         var tables = d.VisibleTables.ToList();
         var cmp = StringComparer.OrdinalIgnoreCase;
-        var edges = d.VisibleRelationships.Where(r => !cmp.Equals(r.FromTable, r.ToTable)).ToList();
+        // Implied relationships count whether they're shown or not, so switching them on doesn't need a new layout.
+        var edges = d.Schema.Relationships
+            .Where(r => d.IsVisible(r.FromTable) && d.IsVisible(r.ToTable) && !cmp.Equals(r.FromTable, r.ToTable)).ToList();
         var neighbours = tables.ToDictionary(t => t.FullName, _ => new HashSet<string>(cmp), cmp);
         foreach (var r in edges)
         {
