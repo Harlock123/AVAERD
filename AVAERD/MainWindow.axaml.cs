@@ -15,6 +15,7 @@ namespace AVAERD;
 public partial class MainWindow : Window
 {
     private ErdDiagram? _diagram;
+    private readonly Settings _settings = Settings.Load();
     private DbEngine? _engine;
     private string _connection = "";
     private string? _path;
@@ -27,6 +28,17 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        foreach (var (name, colour) in Settings.ImpliedColours)
+        {
+            var item = new MenuItem
+            {
+                Header = name, ToggleType = MenuItemToggleType.Radio, GroupName = "impliedColour", Tag = colour,
+                IsChecked = colour.Equals(_settings.ImpliedColour, StringComparison.OrdinalIgnoreCase),
+                Icon = new Avalonia.Controls.Shapes.Rectangle { Width = 14, Height = 4, Fill = new ImmutableSolidColorBrush(Color.Parse(colour)) },
+            };
+            item.Click += ImpliedColour_Click;
+            mnuImpliedColour.Items.Add(item);
+        }
         canvas.SelectionChanged += OnSelectionChanged;
         canvas.Editing += Checkpoint;
         canvas.Edited += () => MarkDirty();
@@ -160,6 +172,7 @@ public partial class MainWindow : Window
     private void Show(ErdDiagram diagram)
     {
         _diagram = diagram;
+        diagram.ImpliedColour = _settings.ImpliedColour;
         _undo.Clear();
         _redo.Clear();
         _dirty = false;
@@ -378,6 +391,19 @@ public partial class MainWindow : Window
         Changed();
     }
 
+    private void ImpliedColour_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { Tag: string colour }) return;
+        _settings.ImpliedColour = colour;
+        _settings.Save();
+        foreach (var item in mnuImpliedColour.Items.OfType<MenuItem>()) item.IsChecked = Equals(item.Tag, colour);
+        if (_diagram == null) return;
+        _diagram.ImpliedColour = colour;
+        canvas.Invalidate();
+        ShowDetails(canvas.Selected);
+        if (!_diagram.ShowLikely) Status("Implied relationships are hidden: View › Show Implied Relationships (Ctrl+I) draws them in this colour.");
+    }
+
     private void ShowLikely_Click(object? sender, RoutedEventArgs e)
     {
         if (_diagram == null) return;
@@ -390,7 +416,7 @@ public partial class MainWindow : Window
         Changed();
         var n = _diagram.VisibleRelationships.Count(r => r.Inferred);
         Status(show
-            ? $"Showing {Count(n, "implied relationship")} in green: columns named like another table's key that the database doesn't declare."
+            ? $"Showing {Count(n, "implied relationship")}, dashed in their own colour: columns named like another table's key that the database doesn't declare."
             : "Implied relationships hidden: only declared foreign keys are drawn.");
     }
 
@@ -542,7 +568,7 @@ public partial class MainWindow : Window
             var c = table.Columns[i];
             grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             var mark = (c.PrimaryKey ? "PK " : "") + (fks.Contains(c.Name) ? "FK" : "");
-            AddCell(grid, i, 0, mark.Trim(), 11, c.PrimaryKey ? Brushes.DarkGoldenrod : declared.Contains(c.Name) ? Brushes.SteelBlue : ImpliedBrush, FontWeight.Bold);
+            AddCell(grid, i, 0, mark.Trim(), 11, c.PrimaryKey ? Brushes.DarkGoldenrod : declared.Contains(c.Name) ? Brushes.SteelBlue : new ImmutableSolidColorBrush(Color.Parse(_settings.ImpliedColour)), FontWeight.Bold);
             AddCell(grid, i, 1, c.Name, 13, null, c.PrimaryKey ? FontWeight.SemiBold : FontWeight.Normal);
             AddCell(grid, i, 2, c.Type + (c.Nullable ? " null" : ""), 11, Brushes.Gray, FontWeight.Normal);
         }
@@ -559,8 +585,6 @@ public partial class MainWindow : Window
         if (outgoing.Count + incoming.Count == 0)
             pnlDetails.Children.Add(new TextBlock { Text = _diagram.ShowLikely || !s.Relationships.Any(r => r.Inferred && (r.FromTable.Equals(table.FullName, StringComparison.OrdinalIgnoreCase) || r.ToTable.Equals(table.FullName, StringComparison.OrdinalIgnoreCase))) ? "No relationships, declared or implied." : "No declared relationships. View › Show Implied Relationships (Ctrl+I) shows the ones its column names imply.", Opacity = 0.7, FontSize = 12 });
     }
-
-    private static readonly IBrush ImpliedBrush = new ImmutableSolidColorBrush(Color.Parse(Scene.LikelyLine));
 
     private static string Short(string fullName) => fullName.Split('.', 2) is [var schema, var name] && schema is "main" or "dbo" or "public" ? name : fullName;
 
@@ -618,7 +642,7 @@ public partial class MainWindow : Window
           • Two bars at the parent: every child row has exactly one parent.
           • A circle and a bar at the parent: the key may be empty, so a child may have no parent.
 
-        Dashed green lines are implied relationships, which the database doesn't declare (often on purpose, so rows can be inserted in any order) but its column names do: MEMBERID, MemberId or member_id referring to MEMBER's key, when the types fit. Their FK marks are green too. View › Show Implied Relationships (Ctrl+I) switches them on and off; a saved diagram remembers the choice.
+        Dashed coloured lines (green unless View › Implied Relationship Colour says otherwise) are implied relationships, which the database doesn't declare (often on purpose, so rows can be inserted in any order) but its column names do: MEMBERID, MemberId or member_id referring to MEMBER's key, when the types fit. Their FK marks are the same colour, and they keep it when their table is selected. View › Show Implied Relationships (Ctrl+I) switches them on and off; a saved diagram remembers the choice.
 
         Click a table to light up its relationships, drag to move it, and use the panel on the left to show and hide tables.
         """);

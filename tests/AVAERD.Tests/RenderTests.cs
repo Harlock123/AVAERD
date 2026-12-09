@@ -78,5 +78,7 @@ public class RenderTests
         var implied = Path.Combine(folder, "legacy-implied.png");
         SceneRenderer.SavePng(legacy, implied, scale: 1.5);
         Assert.True(new FileInfo(implied).Length > 10_000);
+        var wide = new ErdDiagram(SchemaTests.Wide()) { ShowLikely = true };
+        SceneRenderer.SavePng(wide, Path.Combine(folder, "wide.png"), scale: 0.6);
     }
 }

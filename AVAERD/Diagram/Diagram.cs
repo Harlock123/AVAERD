@@ -60,6 +60,9 @@ public sealed class ErdDiagram
     /// </summary>
     public bool ShowLikely { get; set; } = true;
 
+    /// <summary>The colour implied relationships are drawn in: a window preference, not saved with the diagram.</summary>
+    public string ImpliedColour { get; set; } = Scene.LikelyLine;
+
     public ErdDiagram() { }
 
     public ErdDiagram(Schema schema)

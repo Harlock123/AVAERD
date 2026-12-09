@@ -173,6 +173,39 @@ public class SchemaTests
         Assert.All(lines, g => Assert.Contains(g.Prims, p => p is LinePrim { Dashed: true, Stroke: Scene.LikelyLine }));
     }
 
+    /// <summary>A legacy-style schema: MEMBER and PLAN, forty tables that refer to MEMBER, and a dozen with no links.</summary>
+    internal static Schema Wide()
+    {
+        static Table T(string name, params string[] cols) => new()
+        {
+            Schema = "dbo", Name = name,
+            Columns = cols.Select((c, i) => new Column { Name = c, Type = "int", PrimaryKey = i == 0 })
+                .Concat(Enumerable.Range(1, 3 + name.Length % 5).Select(i => new Column { Name = $"FIELD{i}", Type = "varchar(40)", Nullable = true })).ToList(),
+        };
+        var s = new Schema { Engine = "SQL Server", Source = "wide" };
+        s.Tables.Add(T("tblPlan", "PlanID"));
+        s.Tables.Add(T("tblMemberMain", "ID", "PlanID"));
+        for (var i = 1; i <= 40; i++) s.Tables.Add(T($"tblMember{(char)('A' + (i - 1) % 26)}{i:00}Detail", "ID", "MemberID"));
+        for (var i = 1; i <= 12; i++) s.Tables.Add(T($"tblLookup{i:00}", "ID"));
+        s.Relationships.AddRange(Inference.LikelyRelationships(s));
+        return s;
+    }
+
+    [Fact]
+    public void LayoutSpreadsManyTablesAcrossRatherThanDown()
+    {
+        var d = new ErdDiagram(Wide());
+        Assert.Equal(41, d.Schema.Relationships.Count);
+        var boxes = d.VisibleTables.Select(t => (t.FullName, Box: d.BoxOf(t))).ToList();
+        for (var i = 0; i < boxes.Count; i++)
+            for (var j = i + 1; j < boxes.Count; j++)
+                Assert.False(boxes[i].Box.Intersects(boxes[j].Box), $"{boxes[i].FullName} overlaps {boxes[j].FullName}");
+        foreach (var r in d.Schema.Relationships)
+            Assert.True(d.BoxOf(d.Schema.Get(r.ToTable)).Right < d.BoxOf(d.Schema.Get(r.FromTable)).X, $"{r.ToTable} isn't left of {r.FromTable}");
+        var all = Box.Union(boxes.Select(b => b.Box));
+        Assert.True(all.W > all.H, $"The layout is {all.W:0} wide and {all.H:0} tall");
+    }
+
     [Fact]
     public void LayoutHasNoOverlapsAndParentsLeftOfChildren()
     {

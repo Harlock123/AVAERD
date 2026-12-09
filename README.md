@@ -18,7 +18,9 @@ executable, and doubles as an MCP server so an AI agent can read and explain a s
 - **Crow's-foot cardinality**, from the keys themselves: a crow's foot for "many", a bar for one-to-one (the
   child's key is unique), two bars for "exactly one" parent, a circle and a bar when the key may be empty.
 - **Automatic layout.** Parents (lookups, referenced tables) on the left, children to their right; connected
-  groups packed together, unrelated tables in a grid. Lines are square-cornered and routed through the gaps
+  groups packed together, unrelated tables in a grid. A layer too tall for a wide-screen page (forty tables that
+  all refer to MEMBER) wraps into several columns side by side, and lines that would cross a box detour along the
+  gaps between rows instead. Lines are square-cornered and routed through the gaps
   between tables wherever they can be. *View › Arrange Automatically* (Ctrl+L) lays it out again.
 - **Implied relationships.** Many databases leave foreign keys undeclared on purpose, so rows can be loaded in any
   order, but their column names still say how tables join: `MEMBER.ID` and `CLAIM.MEMBERID`, `MemberId` or
@@ -29,7 +31,9 @@ executable, and doubles as an MCP server so an AI agent can read and explain a s
   qualifier such as Main, Master, Info or Detail, so `memberID` finds `tblMemberMain.ID`; an exact name
   (`tblMember`) wins over a qualified one, and `tblMemberAddress` isn't mistaken for the member table. A table that
   declares no primary key still has one if it has a one-column unique key or a column called `ID` or named after
-  it. They start hidden; a saved diagram remembers the setting.
+  it. They start hidden; a saved diagram remembers the setting. *View › Implied Relationship Colour* picks
+  green, purple, magenta, blue or red (remembered between runs); implied lines keep that colour when their table
+  is selected, so they never blend into the declared ones.
 - **Explore.** Drag tables, pan, zoom about the pointer. Click a table to light up its relationships and see its
   columns, unique keys and what it refers to and what refers to it; click a relationship to go there. Filter
   the table list by table or column name, show and hide tables, or keep only the selected table's neighbours.

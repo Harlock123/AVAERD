@@ -102,9 +102,11 @@ public static class AutoLayout
             }
         }
 
+        var size = names.ToDictionary(n => n, n => Metrics.Size(d, d.Schema.Find(n)!), cmp);
+        columns = Wrap(columns, size);
+
         // Place: columns left to right; in each, boxes top to bottom near their neighbours' middle, never overlapping.
         var at = new Dictionary<string, Pt>(cmp);
-        var size = names.ToDictionary(n => n, n => Metrics.Size(d, d.Schema.Find(n)!), cmp);
         var x = 0.0;
         var heights = columns.Select(c => c.Sum(t => size[t].H) + (c.Count - 1) * Metrics.RowGap).ToList();
         var tallest = heights.Max();
@@ -144,11 +146,49 @@ public static class AutoLayout
         return new Block(at, w, h);
     }
 
-    /// <summary>Tables with no relationships, in a grid of rows about as wide as it is tall.</summary>
+    /// <summary>
+    /// Splits any layer taller than a wide-screen page for the group's area into several columns side by side, in
+    /// order, so fifty tables that all refer to one parent make a block of columns rather than one long strip.
+    /// Parents stay left of their children: a layer's columns are all right of the layer before.
+    /// </summary>
+    private static List<List<string>> Wrap(List<List<string>> layers, Dictionary<string, (double W, double H)> size)
+    {
+        double Height(IEnumerable<string> col) => col.Sum(t => size[t].H + Metrics.RowGap) - Metrics.RowGap;
+        var area = size.Values.Sum(s => (s.W + Metrics.ColumnGap) * (s.H + Metrics.RowGap));
+        var limit = Math.Max(size.Values.Max(s => s.H), Math.Sqrt(area * 9 / 16));
+        var result = new List<List<string>>();
+        foreach (var layer in layers)
+        {
+            var total = Height(layer);
+            var parts = (int)Math.Ceiling(total / limit);
+            if (parts <= 1)
+            {
+                result.Add(layer);
+                continue;
+            }
+            // Even columns: fill each to about its share of the layer's height.
+            var share = total / parts;
+            var current = new List<string>();
+            foreach (var t in layer)
+            {
+                if (current.Count > 0 && Height(current) + Metrics.RowGap + size[t].H / 2 > share && result.Count(c => layer.Contains(c[0])) < parts - 1)
+                {
+                    result.Add(current);
+                    current = [];
+                }
+                current.Add(t);
+            }
+            result.Add(current);
+        }
+        return result;
+    }
+
+    /// <summary>Tables with no relationships, in a grid of rows wider than it is tall.</summary>
     private static Block Grid(ErdDiagram d, List<Table> tables)
     {
         var at = new Dictionary<string, Pt>(StringComparer.OrdinalIgnoreCase);
-        var perRow = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(tables.Count)));
+        // Boxes are taller than they are wide, so about twice as many across as down makes a wide-screen grid.
+        var perRow = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(tables.Count * 2.5)));
         double x = 0, y = 0, rowH = 0, w = 0;
         for (var i = 0; i < tables.Count; i++)
         {

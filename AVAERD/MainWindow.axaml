@@ -45,6 +45,7 @@
                 <Separator />
                 <MenuItem x:Name="mnuShowTypes" Header="Show Column _Types" ToggleType="CheckBox" IsChecked="True" Click="ShowTypes_Click" />
                 <MenuItem x:Name="mnuShowLikely" Header="Show _Implied Relationships (not declared)" InputGesture="Ctrl+I" HotKey="Ctrl+I" ToggleType="CheckBox" Click="ShowLikely_Click" />
+                <MenuItem x:Name="mnuImpliedColour" Header="Implied Relationship _Colour" />
             </MenuItem>
             <MenuItem Header="_Database">
                 <MenuItem Header="_Refresh Schema" InputGesture="F5" HotKey="F5" Click="Refresh_Click" />

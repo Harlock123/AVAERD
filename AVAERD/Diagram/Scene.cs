@@ -52,8 +52,9 @@ public sealed class Scene
         foreach (var (r, path) in routes)
         {
             var hot = selected != null && (cmp.Equals(r.FromTable, selected) || cmp.Equals(r.ToTable, selected));
-            var colour = hot ? Accent : r.Inferred ? LikelyLine : Line;
-            var width = hot ? 2.2 : 1.4;
+            // Implied lines keep their own colour when lit up, so they still stand apart from declared ones.
+            var colour = r.Inferred ? d.ImpliedColour : hot ? Accent : Line;
+            var width = hot ? (r.Inferred ? 2.6 : 2.2) : r.Inferred ? 1.8 : 1.4;
             var prims = new List<Prim> { new LinePrim(path, colour, width, r.Inferred) };
             prims.AddRange(Ends(path, d.Schema.IsOneToOne(r), d.Schema.IsOptional(r), colour, width));
             scene.Groups.Add(new SceneGroup("rel:" + r.Name + ":" + r.FromTable, Box.Union(path.Select(p => new Box(p.X, p.Y, 0, 0))).Inflate(12), prims));
@@ -84,7 +85,7 @@ public sealed class Scene
                 if (i % 2 == 1) prims.Add(new RectPrim(new Box(box.X + 1, top, box.W - 2, Metrics.RowHeight), RowStripe, null));
                 var mark = c.PrimaryKey && fks.Contains(c.Name) ? "PF" : c.PrimaryKey ? "PK" : fks.Contains(c.Name) ? "FK" : "";
                 if (mark.Length > 0)
-                    prims.Add(new TextPrim(box.X + Metrics.PadX, baseline, mark, c.PrimaryKey ? "#b7791f" : declared.Contains(c.Name) ? "#2f6db5" : LikelyLine, 9.5, Bold: true));
+                    prims.Add(new TextPrim(box.X + Metrics.PadX, baseline, mark, c.PrimaryKey ? "#b7791f" : declared.Contains(c.Name) ? "#2f6db5" : d.ImpliedColour, 9.5, Bold: true));
                 prims.Add(new TextPrim(box.X + Metrics.PadX + Metrics.KeyMarkWidth, baseline, c.Name, Ink, Metrics.FontSize, Bold: c.PrimaryKey, Italic: c.Nullable && !c.PrimaryKey));
                 if (d.ShowTypes)
                     prims.Add(new TextPrim(box.Right - Metrics.PadX, baseline, c.Type, Faint, 11, Anchor: "end"));
@@ -196,6 +197,11 @@ public static class Router
                 path = Math.Abs(cy - py) < 0.5
                     ? [new Pt(cx, cy), new Pt(px, py)]
                     : [new Pt(cx, cy), new Pt(mid, cy), new Pt(mid, py), new Pt(px, py)];
+                if (best.cost > 0 && Detour(others, cx, cy, px, py, dir, lanes, best.cost) is { } detour)
+                {
+                    lanes[gapKey] = lane; // The plain route's lane wasn't used.
+                    path = detour;
+                }
             }
             else
             {
@@ -211,20 +217,64 @@ public static class Router
         return result;
     }
 
+    /// <summary>
+    /// A five-segment route for a line whose plain route runs through other boxes, as when a parent's children fill
+    /// several columns: out into the gap beside the child, along a clear channel between rows of boxes, and into
+    /// the gap beside the parent. Null when no channel crosses fewer boxes than the plain route.
+    /// </summary>
+    private static List<Pt>? Detour(List<Box> others, double cx, double cy, double px, double py, int dir, Dictionary<long, int> lanes, int plainCost)
+    {
+        var x1 = cx + dir * Stub;
+        var x2 = px - dir * Stub;
+        var (left, right) = (Math.Min(x1, x2), Math.Max(x1, x2));
+        var between = others.Where(b => b.Right > left && b.X < right).ToList();
+        if (between.Count == 0) return null;
+        // Channels: the middle of the gap above and below each box in the way, and above and below them all.
+        var ys = between.SelectMany(b => new[] { b.Y - Metrics.RowGap / 2, b.Bottom + Metrics.RowGap / 2 })
+            .Append(between.Min(b => b.Y) - Metrics.RowGap / 2).Append(between.Max(b => b.Bottom) + Metrics.RowGap / 2)
+            .Distinct().ToList();
+        var best = ys
+            .Select(y => (y, cost: Crossings(others, [new(cx, cy), new(x1, cy), new(x1, y), new(x2, y), new(x2, py), new(px, py)])))
+            .Where(c => c.cost < plainCost)
+            .OrderBy(c => c.cost).ThenBy(c => Math.Abs(c.y - cy) + Math.Abs(c.y - py))
+            .Select(c => (double?)c.y).FirstOrDefault();
+        if (best is not { } channel) return null;
+
+        // Lanes: lines that share a gap or a channel sit a few pixels apart (and bundle once the gap is full).
+        double Lane(long key, double step)
+        {
+            var n = lanes.TryGetValue(key, out var used) ? used : 0;
+            lanes[key] = n + 1;
+            return Offset(n % 7) * step;
+        }
+        var lx1 = x1 + dir * Math.Abs(Lane((long)Math.Round(x1 / 8), 6));
+        var lx2 = x2 - dir * Math.Abs(Lane((long)Math.Round(x2 / 8), 6));
+        var ly = channel + Lane(1_000_000_000L + (long)Math.Round(channel / 8), 4);
+        return [new(cx, cy), new(lx1, cy), new(lx1, ly), new(lx2, ly), new(lx2, py), new(px, py)];
+    }
+
     /// <summary>How many boxes a three-segment path (across at y1, down at x, across at y2) runs through.</summary>
-    private static int Crossings(List<Box> boxes, double x1, double y1, double x, double y2, double x2)
+    private static int Crossings(List<Box> boxes, double x1, double y1, double x, double y2, double x2) =>
+        Crossings(boxes, [new(x1, y1), new(x, y1), new(x, y2), new(x2, y2)]);
+
+    /// <summary>How many boxes a square-cornered path runs through.</summary>
+    private static int Crossings(List<Box> boxes, IReadOnlyList<Pt> path)
     {
         var count = 0;
         foreach (var b in boxes)
-        {
-            var hit = Horizontal(b, y1, x1, x) || Horizontal(b, y2, x, x2) ||
-                      (x > b.X - 2 && x < b.Right + 2 && Math.Max(y1, y2) > b.Y && Math.Min(y1, y2) < b.Bottom);
-            if (hit) count++;
-        }
+            for (var i = 0; i + 1 < path.Count; i++)
+            {
+                var (a, c) = (path[i], path[i + 1]);
+                var hit = Math.Abs(a.Y - c.Y) < 0.01
+                    ? a.Y > b.Y - 2 && a.Y < b.Bottom + 2 && Math.Max(a.X, c.X) > b.X && Math.Min(a.X, c.X) < b.Right
+                    : a.X > b.X - 2 && a.X < b.Right + 2 && Math.Max(a.Y, c.Y) > b.Y && Math.Min(a.Y, c.Y) < b.Bottom;
+                if (hit)
+                {
+                    count++;
+                    break;
+                }
+            }
         return count;
-
-        static bool Horizontal(Box b, double y, double xa, double xb) =>
-            y > b.Y - 2 && y < b.Bottom + 2 && Math.Max(xa, xb) > b.X && Math.Min(xa, xb) < b.Right;
     }
 
     // 0, +1, -1, +2, -2…
