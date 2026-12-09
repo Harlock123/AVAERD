@@ -100,11 +100,54 @@ public class SchemaTests
         [
             "main.CLAIM.MEMBERID -> main.MEMBER.ID",
             "main.CLAIM.ProviderID -> main.PROVIDER.ProviderID",
+            "main.MEMBER.GroupID -> main.tblGroupMain.ID",
             "main.MEMBER.PlanID -> main.tblPlan.PlanID",
             "main.MEMBER_ADDRESS.MemberId -> main.MEMBER.ID",
             "main.NOTE.member_id -> main.MEMBER.ID",
             "main.PAYMENT.claimid -> main.CLAIM.CLAIMID",
+            "main.tblGroupContact.groupID -> main.tblGroupMain.ID",
         ], found);
+    }
+
+    [Theory]
+    [InlineData("tblMemberMain", "member", 1)]
+    [InlineData("MembersMaster", "member", 1)]
+    [InlineData("CustomerInfo", "customer", 1)]
+    [InlineData("tblMember", "member", 2)]
+    [InlineData("MEMBERS", "member", 2)]
+    [InlineData("tblMemberAddress", "member", 0)]
+    [InlineData("MemberMain", "membermain", 2)]
+    public void TableNames(string table, string stem, int fit) => Assert.Equal(fit, Inference.TableMatch(table.ToLowerInvariant(), stem));
+
+    /// <summary>The case from the field: tblMemberMain.ID, referred to as memberID, and an exact name winning over a qualified one.</summary>
+    [Fact]
+    public void QualifiedTableNames()
+    {
+        static Table T(string name, params (string Name, string Type, bool Pk)[] cols) => new()
+        {
+            Schema = "dbo", Name = name,
+            Columns = cols.Select(c => new Column { Name = c.Name, Type = c.Type, PrimaryKey = c.Pk }).ToList(),
+        };
+        var s = new Schema
+        {
+            Tables =
+            [
+                T("tblMemberMain", ("ID", "int", true), ("Name", "varchar(50)", false)),
+                T("tblMemberAddress", ("ID", "int", true), ("memberID", "int", false), ("City", "varchar(50)", false)),
+                T("tblClaim", ("ClaimID", "int", true), ("MemberID", "int", false), ("memberid", "int", false)),
+            ]
+        };
+        var found = Inference.LikelyRelationships(s).Select(r => $"{r.FromTable}.{r.FromColumns[0]} -> {r.ToTable}.{r.ToColumns[0]}").Order(StringComparer.Ordinal).ToList();
+        Assert.Equal(
+        [
+            "dbo.tblClaim.MemberID -> dbo.tblMemberMain.ID",
+            "dbo.tblClaim.memberid -> dbo.tblMemberMain.ID",
+            "dbo.tblMemberAddress.memberID -> dbo.tblMemberMain.ID",
+        ], found);
+
+        // With a tblMember table too, MemberID means that one.
+        s.Tables.Add(T("tblMember", ("ID", "int", true)));
+        Assert.All(Inference.LikelyRelationships(s), r => Assert.Equal("dbo.tblMember", r.ToTable));
     }
 
     [Theory]
@@ -126,7 +169,7 @@ public class SchemaTests
         Assert.DoesNotContain(Scene.Build(d).Groups, g => g.Key.StartsWith("rel:"));
         d.ShowLikely = true;
         var lines = Scene.Build(d).Groups.Where(g => g.Key.StartsWith("rel:")).ToList();
-        Assert.Equal(6, lines.Count);
+        Assert.Equal(8, lines.Count);
         Assert.All(lines, g => Assert.Contains(g.Prims, p => p is LinePrim { Dashed: true, Stroke: Scene.LikelyLine }));
     }
 

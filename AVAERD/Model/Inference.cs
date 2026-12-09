@@ -7,7 +7,8 @@ namespace AVAERD.Model;
 /// <para>
 /// A column implies a relationship when it isn't already in a declared foreign key, its type fits the other
 /// table's key, and either it has the same name as that key (orders.customer_id and customers.customer_id) or it is
-/// the table's name with a key ending (CustomerID, customer_id, MEMBERID, member_no). A table's key is its
+/// the table's name with a key ending (CustomerID, customer_id, MEMBERID, member_no), where the table's name may
+/// carry a tbl prefix, a plural or a qualifier (memberID and tblMemberMain.ID). A table's key is its
 /// one-column primary key; a table that declares none still has one if it has a one-column unique key, or a column
 /// named ID or after the table (MEMBERID in MEMBER). Ties between tables are left out rather than guessed.
 /// </para>
@@ -69,7 +70,7 @@ public static class Inference
         var unique = t.UniqueKeys.Where(k => k.Count == 1).Select(k => t.Column(k[0])).OfType<Column>().ToList();
         if (unique.Count == 1) return unique[0];
         var named = t.Columns.Where(c =>
-            Normal(c.Name) == "id" || Parse(c.Name) is { } n && (n.Stem == Normal(t.Name) || n.Stem == Singular(Normal(t.Name)))).ToList();
+            Normal(c.Name) == "id" || Parse(c.Name) is { } n && TableMatch(Normal(t.Name), n.Stem) > 0).ToList();
         return named.Count == 1 ? named[0] : null;
     }
 
@@ -111,24 +112,38 @@ public static class Inference
         // named for the column breaks ties (customers over customer_profiles, which shares its key's name).
         var score = 0;
         if (key.Name.Equals(column, StringComparison.OrdinalIgnoreCase) && Parse(key.Name) != null) score += 3;
-        var table = Normal(target.Name);
-        if (Names(table).Contains(name.Stem)) score += 2;
-        // A name without a clear ending needs a table that has its name.
-        if (!name.Sure && score < 2) return 0;
+        var match = TableMatch(Normal(target.Name), name.Stem);
+        score += match;
+        // A name without a clear ending needs a table that has its name, or the key's own name.
+        if (!name.Sure && match == 0 && score < 3) return 0;
         return score;
     }
 
-    /// <summary>The names a table goes by: itself, singular, and without a tbl_ or t_ prefix.</summary>
-    private static IEnumerable<string> Names(string table)
+    /// <summary>
+    /// Words that qualify a table's name without changing what it holds: tblMemberMain, CustomerMaster and
+    /// ProductInfo are the member, customer and product tables. (MemberAddress is not the member table.)
+    /// </summary>
+    private static readonly string[] Qualifiers =
+        ["main", "master", "mstr", "mst", "base", "core", "info", "information", "detail", "details", "data",
+         "record", "records", "rec", "list", "table", "tbl", "header", "hdr", "primary", "entity", "file"];
+
+    /// <summary>
+    /// How well a table's name fits a key's stem: 2 when it is the stem (member: Member, MEMBERS, tblMember),
+    /// 1 when it is the stem with a qualifier (tblMemberMain, MembersMaster), 0 otherwise. Only an exact name
+    /// beats a qualified one, so a database with both a Member and a MemberMain table joins MemberID to Member.
+    /// </summary>
+    internal static int TableMatch(string table, string stem)
     {
-        yield return table;
-        yield return Singular(table);
+        var bases = new List<string> { table };
         foreach (var prefix in new[] { "tbl", "tb" })
             if (table.Length > prefix.Length + 2 && table.StartsWith(prefix))
-            {
-                yield return table[prefix.Length..];
-                yield return Singular(table[prefix.Length..]);
-            }
+                bases.Add(table[prefix.Length..]);
+        if (bases.Any(b => b == stem || Singular(b) == stem)) return 2;
+        foreach (var b in bases)
+            foreach (var q in Qualifiers)
+                if (b.Length > q.Length && b.EndsWith(q) && b[..^q.Length] is var core && (core == stem || Singular(core) == stem))
+                    return 1;
+        return 0;
     }
 
     /// <summary>

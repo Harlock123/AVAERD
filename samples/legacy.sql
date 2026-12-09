@@ -13,7 +13,20 @@ CREATE TABLE MEMBER (
     ID          INTEGER PRIMARY KEY AUTOINCREMENT,
     FIRSTNAME   TEXT NOT NULL,
     LASTNAME    TEXT NOT NULL,
-    PlanID      INTEGER
+    PlanID      INTEGER,
+    GroupID     INTEGER
+);
+
+-- The group table is "GroupMain", but the tables that refer to it say GroupID, not GroupMainID.
+CREATE TABLE tblGroupMain (
+    ID          INTEGER PRIMARY KEY AUTOINCREMENT,
+    GroupName   TEXT NOT NULL
+);
+
+CREATE TABLE tblGroupContact (
+    ID          INTEGER PRIMARY KEY AUTOINCREMENT,
+    groupID     INTEGER NOT NULL,
+    CONTACT     TEXT
 );
 
 -- No primary key declared, but ProviderID is plainly its key.

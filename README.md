@@ -25,7 +25,9 @@ executable, and doubles as an MCP server so an AI agent can read and explain a s
   `member_id`; `orders.customer_id` and `customers.customer_id`. *View › Show Implied Relationships* (Ctrl+I)
   draws them as dashed green lines, with green FK marks. A column counts when its type fits the other table's
   key (whole numbers, text or GUIDs), its name is the key's name or the table's name with a key ending (`ID`,
-  `_id`, `_fk`, `No`, `_code`…, with `tbl` prefixes and plurals allowed), and only one table fits. A table that
+  `_id`, `_fk`, `No`, `_code`…), and only one table fits. Table names may carry a `tbl` prefix, a plural or a
+  qualifier such as Main, Master, Info or Detail, so `memberID` finds `tblMemberMain.ID`; an exact name
+  (`tblMember`) wins over a qualified one, and `tblMemberAddress` isn't mistaken for the member table. A table that
   declares no primary key still has one if it has a one-column unique key or a column called `ID` or named after
   it. They start hidden; a saved diagram remembers the setting.
 - **Explore.** Drag tables, pan, zoom about the pointer. Click a table to light up its relationships and see its
