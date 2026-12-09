@@ -16,7 +16,7 @@ dotnet build AVAERD.sln
 dotnet test AVAERD.sln                 # SQLite always; PostgreSQL and SQL Server with AVAERD_TEST_POSTGRES / _SQLSERVER
 dotnet run --project AVAERD -- samples/shop.db
 dotnet run --project AVAERD -- --mcp   # the MCP server on stdio (--root FOLDER)
-AVAERD_SHOTS=/tmp/shots dotnet test --filter RenderTests   # the README's pictures
+docs/manual/build.sh                   # the README's and user guide's pictures, then the guide (.docx, .pdf)
 sqlite3 samples/shop.db < samples/shop.sql                 # rebuild the sample (delete shop.db first)
 ```
 
@@ -68,4 +68,5 @@ sqlite3 samples/shop.db < samples/shop.sql                 # rebuild the sample 
 
 - `dotnet test` with both servers up if you touched `SchemaReader`.
 - Look at the pictures (`AVAERD_SHOTS`) if you touched layout, routing or drawing.
-- Update `README.md` (and its pictures) to match.
+- Update `README.md` and the user guide (`docs/manual/build.js`) to match, and run `docs/manual/build.sh` for
+  new pictures and a new .docx and .pdf. A new feature gets a picture in `ManualShots.cs`.

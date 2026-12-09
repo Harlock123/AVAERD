@@ -55,7 +55,7 @@ public sealed class JoinPathWindow : Window
     private readonly Schema _schema;
     private readonly ComboBox _from = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly ComboBox _to = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
-    private readonly CheckBox _likely = new() { Content = "Use likely relationships (not declared) too", IsChecked = true };
+    private readonly CheckBox _likely = new() { Content = "Use implied relationships (not declared) too", IsChecked = true };
     private readonly TextBox _result = new()
     {
         IsReadOnly = true,
@@ -66,7 +66,7 @@ public sealed class JoinPathWindow : Window
         FontSize = 12
     };
 
-    public JoinPathWindow(Schema schema, string? from)
+    public JoinPathWindow(Schema schema, string? from, string? to = null)
     {
         _schema = schema;
         Title = "Find a Join Path";
@@ -77,6 +77,7 @@ public sealed class JoinPathWindow : Window
         _from.ItemsSource = names;
         _to.ItemsSource = names;
         _from.SelectedItem = from != null && names.Contains(from, StringComparer.OrdinalIgnoreCase) ? names.First(n => n.Equals(from, StringComparison.OrdinalIgnoreCase)) : names.FirstOrDefault();
+        if (to != null && names.FirstOrDefault(n => n.Equals(to, StringComparison.OrdinalIgnoreCase)) is { } toName) _to.SelectedItem = toName;
         _from.SelectionChanged += (_, _) => Update();
         _to.SelectionChanged += (_, _) => Update();
         _likely.IsCheckedChanged += (_, _) => Update();
@@ -129,7 +130,7 @@ public sealed class JoinPathWindow : Window
         var path = JoinPath.Find(_schema, from, to, _likely.IsChecked == true);
         _result.Text = path switch
         {
-            null => $"Nothing joins {from} to {to}{(_likely.IsChecked == true ? "" : " through declared keys; try the likely relationships too")}.",
+            null => $"Nothing joins {from} to {to}{(_likely.IsChecked == true ? "" : " through declared keys; try the implied relationships too")}.",
             [] => "That's the same table.",
             _ => $"-- {path.Count} join{(path.Count == 1 ? "" : "s")}: {from} → {string.Join(" → ", path.Select(p => p.Table))}\n" + JoinPath.Sql(_schema, from, path)
         };

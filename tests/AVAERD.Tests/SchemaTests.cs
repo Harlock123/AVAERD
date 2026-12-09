@@ -285,7 +285,7 @@ public class SchemaTests
         Assert.Contains("    orders ||--o{ order_lines : \"order_id\"", m);
         Assert.Contains("    addresses |o--o{ orders : \"ship_address_id\"", m);
         Assert.Contains("    customers ||--o| customer_profiles : \"customer_id\"", m);
-        Assert.Contains("    orders |o..o{ audit_log : \"likely order_id\"", m);
+        Assert.Contains("    orders |o..o{ audit_log : \"implied order_id\"", m);
         Assert.Contains("        NUMERIC_10_2 price \"not null\"", m);
         Assert.Contains("        INTEGER order_id PK, FK \"not null\"", m);
     }
@@ -296,7 +296,7 @@ public class SchemaTests
         var md = MarkdownExport.Write(new ErdDiagram(Shop()));
         Assert.Contains("## main.import_staging\n\n**No primary key.**", md);
         Assert.Contains("| ship_address_id | INTEGER | yes | FK | main.addresses.address_id |", md);
-        Assert.Contains("| order_id | INTEGER | yes | FK | main.orders.order_id (likely) |", md);
+        Assert.Contains("| order_id | INTEGER | yes | FK | main.orders.order_id (implied) |", md);
         Assert.Contains("Unique: sku.", md);
     }
 

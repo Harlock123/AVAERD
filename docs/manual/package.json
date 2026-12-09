@@ -1,0 +1,8 @@
+{
+  "name": "avaerd-user-guide",
+  "private": true,
+  "description": "Builds the AVAERD user guide (build.sh)",
+  "dependencies": {
+    "docx": "9.5.1"
+  }
+}

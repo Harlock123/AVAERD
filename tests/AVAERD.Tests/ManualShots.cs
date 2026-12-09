@@ -1,0 +1,188 @@
+using System.Reflection;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using AVAERD.Diagram;
+using AVAERD.Model;
+
+namespace AVAERD.Tests;
+
+/// <summary>
+/// The user guide's and README's pictures: the window in each state, every dialog, the themes and the exports.
+/// Only with MANUAL_SHOTS=folder (docs/manual/build.sh sets it); otherwise it does nothing. Lives in RenderTests'
+/// class because Avalonia.Headless is set up once, on the thread that ran it first.
+/// </summary>
+public sealed partial class RenderTests
+{
+    private static void Settle(int times = 30)
+    {
+        for (var i = 0; i < times; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(5);
+        }
+    }
+
+    private static void Shot(TopLevel w, string dir, string name)
+    {
+        Settle();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        Settle(5);
+        var frame = w.CaptureRenderedFrame();
+        Assert.NotNull(frame);
+        frame.Save(Path.Combine(dir, name + ".png"));
+    }
+
+    /// <summary>Runs one of the window's private menu or button handlers, as a click would.</summary>
+    private static void Click(MainWindow w, string handler, object? sender = null) =>
+        typeof(MainWindow).GetMethod(handler, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(w, [sender, new RoutedEventArgs()]);
+
+    private static void Open(MainWindow w, string path)
+    {
+        // The pictures change the diagram; don't stop to ask whether to discard that.
+        typeof(MainWindow).GetField("_dirty", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(w, false);
+        var open = w.OpenPathAsync(path);
+        var until = DateTime.UtcNow.AddSeconds(20);
+        while (!open.IsCompleted && DateTime.UtcNow < until) Settle(1);
+        Assert.True(open.IsCompletedSuccessfully);
+        Settle();
+        w.canvas.ZoomToFit();
+    }
+
+    /// <summary>A dialog the window opened (the newest owned window), pictured and closed.</summary>
+    private static void ShotDialog(MainWindow w, string dir, string name)
+    {
+        Settle();
+        var dialog = w.OwnedWindows.Last();
+        Shot(dialog, dir, name);
+        dialog.Close();
+        Settle();
+    }
+
+    private static void ManualShots()
+    {
+        if (Environment.GetEnvironmentVariable("MANUAL_SHOTS") is not { Length: > 0 } dir) return;
+        Directory.CreateDirectory(dir);
+        var w = new MainWindow { Width = 1600, Height = 940 };
+        w.Show();
+        try
+        {
+            w.UseTheme("Light");
+            Shot(w, dir, "start");
+
+            // The sample shop: the whole diagram, then orders chosen.
+            Open(w, SchemaTests.ShopDb);
+            Shot(w, dir, "window");
+            w.canvas.Selected = "main.orders";
+            Shot(w, dir, "selected");
+            w.canvas.ResetZoom();
+            w.canvas.CenterOn("main.orders");
+            Shot(w, dir, "selected-close");
+            w.canvas.ZoomToFit();
+
+            // Levels of detail.
+            Click(w, "Detail_Click", w.mnuKeysOnly);
+            Shot(w, dir, "keys-only");
+            Click(w, "Detail_Click", w.mnuNameOnly);
+            Shot(w, dir, "names-only");
+            Click(w, "Detail_Click", w.mnuAllColumns);
+            w.mnuShowTypes.IsChecked = false;
+            Click(w, "ShowTypes_Click");
+            Shot(w, dir, "no-types");
+            w.mnuShowTypes.IsChecked = true;
+            Click(w, "ShowTypes_Click");
+
+            // Finding tables, and only the neighbours of one.
+            w.txtFilter.Text = "customer";
+            Shot(w, dir, "filter");
+            w.txtFilter.Text = "";
+            w.canvas.Selected = "main.orders";
+            Click(w, "OnlyNeighbours_Click");
+            Shot(w, dir, "neighbours");
+            Click(w, "ShowAll_Click");
+            Click(w, "Arrange_Click");
+            w.canvas.ZoomToFit();
+
+            // Join paths.
+            new JoinPathWindow(w.canvas.Diagram!.Schema, "main.shipment_items", "main.regions").ShowDialog(w);
+            ShotDialog(w, dir, "join-path");
+
+            // Connecting: each engine.
+            foreach (var (engine, name) in new[] { (DbEngine.SqlServer, "connect-sqlserver"), (DbEngine.PostgreSql, "connect-postgres"), (DbEngine.Sqlite, "connect-sqlite") })
+            {
+                var c = new ConnectionStringDialog(engine);
+                switch (engine)
+                {
+                    case DbEngine.SqlServer:
+                        c.cboServer.Text = "sqlprod01";
+                        c.cboAuth.SelectedIndex = 1;
+                        c.txtUsername.Text = "erd_reader";
+                        c.txtPassword.Text = "secret";
+                        c.cboDatabase.Text = "Membership";
+                        break;
+                    case DbEngine.PostgreSql:
+                        c.cboServer.Text = "localhost:5432";
+                        c.txtUsername.Text = "postgres";
+                        c.txtPassword.Text = "secret";
+                        c.cboDatabase.Text = "shop";
+                        break;
+                    default:
+                        c.cboServer.Text = "/home/me/data/shop.db";
+                        c.txtConnectionString.Text = "Data Source=/home/me/data/shop.db;Mode=ReadOnly";
+                        break;
+                }
+                c.ShowDialog<bool?>(w);
+                ShotDialog(w, dir, name);
+            }
+
+            // Help.
+            Click(w, "Legend_Click");
+            ShotDialog(w, dir, "legend");
+            Click(w, "McpHelp_Click");
+            ShotDialog(w, dir, "mcp-help");
+            Click(w, "About_Click");
+            ShotDialog(w, dir, "about");
+
+            // Themes.
+            w.canvas.Selected = "main.orders";
+            foreach (var theme in new[] { "Dark", "Nord", "Dracula", "Solarized Light", "High Contrast Dark" })
+            {
+                w.UseTheme(theme);
+                Shot(w, dir, "theme-" + theme.ToLowerInvariant().Replace(' ', '-'));
+            }
+            w.UseTheme("Light");
+
+            // A database that declares no keys: implied relationships off, on, and in another colour.
+            Open(w, Path.Combine(AppContext.BaseDirectory, "legacy.db"));
+            Shot(w, dir, "implied-off");
+            Click(w, "ShowLikely_Click");
+            w.canvas.Selected = "main.MEMBER";
+            Shot(w, dir, "implied-on");
+            w.canvas.ResetZoom();
+            w.canvas.CenterOn("main.MEMBER");
+            Shot(w, dir, "implied-close");
+            w.canvas.ZoomToFit();
+            var purple = w.mnuImpliedColour.Items.OfType<MenuItem>().First(m => Equals(m.Tag, "#7c3aed"));
+            Click(w, "ImpliedColour_Click", purple);
+            Shot(w, dir, "implied-purple");
+            Click(w, "ImpliedColour_Click", w.mnuImpliedColour.Items.OfType<MenuItem>().First());
+
+            // A big schema: tall layers wrap into columns, lines detour along the gaps.
+            var wide = Path.Combine(Directory.CreateTempSubdirectory("avaerd-wide-").FullName, "membership.erd");
+            File.WriteAllText(wide, new ErdDiagram(SchemaTests.Wide()) { ShowLikely = true }.ToJson());
+            Open(w, wide);
+            Shot(w, dir, "wide");
+
+            // The PNG export, as the file comes out (the guide's cover and chapter 5).
+            var shop = new ErdDiagram(SchemaTests.Shop());
+            SceneRenderer.SavePng(shop, Path.Combine(dir, "export-png.png"), scale: 1.25);
+        }
+        finally
+        {
+            w.UseTheme(AppTheme.FollowSystem);
+            w.Close();
+        }
+    }
+}

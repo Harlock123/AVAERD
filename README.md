@@ -7,53 +7,122 @@ relationships a legacy database never declared, works out how any two tables joi
 SVG, PNG, Mermaid or a Markdown data dictionary. It runs on Windows, macOS and Linux as one self-contained
 executable, and doubles as an MCP server so an AI agent can read and explain a schema.
 
-![AVAERD showing the sample shop database with orders selected](docs/images/AVAERD-window.png)
+![AVAERD showing the sample shop database](docs/manual/images/window.png)
 
-## What it does
+📖 **User guide:** [PDF](docs/manual/AVAERD-User-Guide.pdf) · [Word](docs/manual/AVAERD-User-Guide.docx): every feature, step by step, with pictures.
 
-- **Reads the whole schema in a few catalogue queries.** SQL Server (`sys.*`), PostgreSQL (`pg_catalog`,
-  `information_schema`) and SQLite (`pragma_*`). Never reads rows. SQLite files open read-only.
-- **Draws it.** Each table is a box with its columns, keys (PK, FK, PF for both) and types; nullable columns in
-  italics, views in grey. Each schema gets its own header colour.
-- **Crow's-foot cardinality**, from the keys themselves: a crow's foot for "many", a bar for one-to-one (the
-  child's key is unique), two bars for "exactly one" parent, a circle and a bar when the key may be empty.
-- **Automatic layout.** Parents (lookups, referenced tables) on the left, children to their right; connected
-  groups packed together, unrelated tables in a grid. A layer too tall for a wide-screen page (forty tables that
-  all refer to MEMBER) wraps into several columns side by side, and lines that would cross a box detour along the
-  gaps between rows instead. Lines are square-cornered and routed through the gaps
-  between tables wherever they can be. *View › Arrange Automatically* (Ctrl+L) lays it out again.
-- **Implied relationships.** Many databases leave foreign keys undeclared on purpose, so rows can be loaded in any
-  order, but their column names still say how tables join: `MEMBER.ID` and `CLAIM.MEMBERID`, `MemberId` or
-  `member_id`; `orders.customer_id` and `customers.customer_id`. *View › Show Implied Relationships* (Ctrl+I)
-  draws them as dashed green lines, with green FK marks. A column counts when its type fits the other table's
-  key (whole numbers, text or GUIDs), its name is the key's name or the table's name with a key ending (`ID`,
-  `_id`, `_fk`, `No`, `_code`…), and only one table fits. Table names may carry a `tbl` prefix, a plural or a
-  qualifier such as Main, Master, Info or Detail, so `memberID` finds `tblMemberMain.ID`; an exact name
-  (`tblMember`) wins over a qualified one, and `tblMemberAddress` isn't mistaken for the member table. A table that
-  declares no primary key still has one if it has a one-column unique key or a column called `ID` or named after
-  it. They start hidden; a saved diagram remembers the setting. *View › Implied Relationship Colour* picks
-  green, purple, magenta, blue or red (remembered between runs); implied lines keep that colour when their table
-  is selected, so they never blend into the declared ones.
-- **Themes.** *View › Theme* offers System (follows this computer: light or dark as the desktop is set, dark
-  where it doesn't say) and the same dark and light palettes as AVASyntheticPatients: Dark, Nord, Dracula,
-  Solarized, Monokai, Gruvbox, One Dark, Tokyo Night, Catppuccin, Sepia, Light and high-contrast ones. The
-  window and the diagram follow it; SVG and PNG exports keep the white print look. The choice is remembered.
-- **Explore.** Drag tables, pan, zoom about the pointer. Click a table to light up its relationships and see its
-  columns, unique keys and what it refers to and what refers to it; click a relationship to go there. Filter
-  the table list by table or column name, show and hide tables, or keep only the selected table's neighbours.
-- **Join paths.** *Database › Find a Join Path* (Ctrl+J): the shortest chain of relationships between two
-  tables, in either direction, and the `FROM … JOIN … ON …` SQL for it, quoted for the engine.
-- **Three levels of detail:** all columns, keys only, or table names only.
-- **Saved diagrams (`.erd`).** Positions, hidden tables and options, with a snapshot of the schema, so a diagram
-  opens without the database. The connection is saved **without its password**. *Database › Refresh Schema*
-  (F5) reads the database again, keeping your layout and placing new tables.
-- **Export.** SVG and PNG (exactly what's on screen), a Mermaid `erDiagram` (GitHub, GitLab and many wikis draw
-  it; *File › Copy as Mermaid*), and a Markdown data dictionary. Only the visible tables are exported.
-- **Undo and redo** for moving, arranging, hiding and options.
+## Features
 
-![The sample database with keys only](docs/images/AVAERD-keys.png)
+### Reads the schema, never the data
 
-![A legacy database that declares no keys, with its implied relationships shown](docs/images/AVAERD-implied.png)
+SQL Server (`sys.*`), PostgreSQL (`pg_catalog`, `information_schema`) and SQLite (`pragma_*`): tables, views,
+columns, primary and unique keys and foreign keys, composite ones included, in a few catalogue queries. It never
+reads rows, opens SQLite files read-only, and never saves a password. *File › Connect to a Database*
+(Ctrl+Shift+O) builds the connection string for each engine: for SQL Server it can browse the network for servers
+and offers Windows or SQL authentication; **Refresh** lists the databases on the server.
+
+| SQL Server | PostgreSQL | SQLite |
+|---|---|---|
+| ![Connecting to SQL Server](docs/manual/images/connect-sqlserver.png) | ![Connecting to PostgreSQL](docs/manual/images/connect-postgres.png) | ![Choosing a SQLite file](docs/manual/images/connect-sqlite.png) |
+
+### Crow's-foot diagrams
+
+Each table is a box with its columns, types and keys (PK, FK, PF for both); nullable columns in italics, views in
+grey, and a header colour per schema. Cardinality comes from the keys themselves: a crow's foot for many, a bar for
+one-to-one (the child's key is unique), two bars for exactly one parent, a circle and a bar when the key may be
+empty. *Help › Reading the Diagram* explains it in the window.
+
+![The sample shop as a diagram](docs/manual/images/export-png.png)
+
+### Explore
+
+Click a table to light up its relationships and see its columns, unique keys, what it refers to and what refers to
+it; click a relationship to go there. Drag tables (they snap to a grid), pan, and zoom about the pointer.
+
+| Choosing a table | Its details |
+|---|---|
+| ![orders chosen, its relationships lit up](docs/manual/images/selected-close-canvas.png) | ![The details panel](docs/manual/images/details.png) |
+
+Filter the table list by table or column name (Ctrl+F), show and hide tables, or keep only the chosen table's
+neighbours. Hidden tables are left out of exports too.
+
+| Filter | Only Neighbours |
+|---|---|
+| ![Tables with customer in a table or column name](docs/manual/images/tables-filter.png) | ![Only the neighbours of orders](docs/manual/images/neighbours.png) |
+
+### Three levels of detail
+
+All columns, keys only, or table names only (*View* menu), with or without column types.
+
+| Keys Only | Table Names Only |
+|---|---|
+| ![Keys only](docs/manual/images/keys-only.png) | ![Table names only](docs/manual/images/names-only.png) |
+
+### Automatic layout
+
+Parents (lookups, referenced tables) on the left, children to their right; connected groups packed together,
+unrelated tables in a grid. A column too tall for a wide screen wraps into several side by side, and lines that
+would cross a box detour along the gaps between rows. *View › Arrange Automatically* (Ctrl+L).
+
+![Fifty-four tables: forty that refer to tblMemberMain wrap into columns](docs/manual/images/wide.png)
+
+### Implied relationships
+
+Many databases leave foreign keys undeclared on purpose, so rows can be loaded in any order, but their column names
+still say how tables join: `MEMBER.ID` and `CLAIM.MEMBERID`, `MemberId` or `member_id`; `tblMemberMain.ID` and
+`memberID`. *View › Show Implied Relationships* (Ctrl+I) draws them as dashed lines in a colour of their own (green,
+purple, magenta, blue or red, from *View › Implied Relationship Colour*), and they keep it when their table is
+chosen, so they never blend into declared ones.
+
+| As it opens: no declared keys | Ctrl+I: implied relationships shown |
+|---|---|
+| ![legacy.db with no lines](docs/manual/images/implied-off.png) | ![Implied relationships drawn in green](docs/manual/images/implied-close-canvas.png) |
+
+A column counts when its type fits the other table's key (whole numbers, text or GUIDs), its name is the key's name
+or the table's name with a key ending (`ID`, `_id`, `_fk`, `No`, `_code`…), and only one table fits. Table names
+may carry a `tbl` prefix, a plural or a qualifier such as Main, Master, Info or Detail; an exact name wins over a
+qualified one, and `tblMemberAddress` isn't mistaken for the member table. A table that declares no primary key
+still has one if it has a one-column unique key or a column called `ID` or named after it. Ties are left out rather
+than guessed.
+
+### Join paths
+
+*Database › Find a Join Path* (Ctrl+J): the shortest chain of relationships between two tables, in either
+direction, and the `FROM … JOIN … ON …` SQL for it, quoted for the engine, with or without implied relationships.
+
+![From shipment_items to regions in three joins](docs/manual/images/join-path.png)
+
+### Themes
+
+*View › Theme*: System (follows this computer; dark where it doesn't say) or one of sixteen palettes, the same as
+the other AVA apps: Dark, Nord, Dracula, Solarized, Monokai, Gruvbox, One Dark, Tokyo Night, Catppuccin, Sepia, Light
+and high-contrast ones. The window and the diagram follow it; exports keep the white print look.
+
+| Dark | Nord |
+|---|---|
+| ![Dark](docs/manual/images/theme-dark.png) | ![Nord](docs/manual/images/theme-nord.png) |
+| **Solarized Light** | **High Contrast Dark** |
+| ![Solarized Light](docs/manual/images/theme-solarized-light.png) | ![High Contrast Dark](docs/manual/images/theme-high-contrast-dark.png) |
+
+### Saved diagrams, refresh, undo
+
+`.erd` files keep your positions, hidden tables and options with a snapshot of the schema, so a diagram opens
+without the database; the connection is saved **without its password**. *Database › Refresh Schema* (F5) reads the
+database again, keeping your layout and placing new tables. Undo and redo (Ctrl+Z, Ctrl+Y) cover moving, arranging,
+hiding and options.
+
+### Export
+
+SVG and PNG (exactly what's on screen, in the print look), a Mermaid `erDiagram` (GitHub, GitLab and many wikis
+draw it; *File › Copy as Mermaid*), and a Markdown data dictionary. Only the visible tables are exported.
+
+```mermaid
+erDiagram
+    customers ||--o{ orders : "customer_id"
+    employees |o--o{ orders : "employee_id"
+    orders ||--o{ order_lines : "order_id"
+    orders |o..o{ audit_log : "implied order_id"
+```
 
 ## Getting it
 
@@ -93,6 +162,8 @@ claude mcp add avaerd -- /path/to/AVAERD --mcp        # Claude Code
 | `get_mermaid` | A Mermaid diagram of some or all tables, to show inline |
 | `export_diagram` | Writes `.svg`, `.mmd`, `.md` or `.erd` for some or all tables |
 
+![Help › AI Agents (MCP)](docs/manual/images/mcp-help.png)
+
 It reads structure only, never rows, and reads and writes files only inside the working folder (`--root`, the
 current folder by default).
 
@@ -117,7 +188,9 @@ AVAERD_TEST_SQLSERVER="Server=localhost,51433;User ID=sa;Password=Erd_test_123;T
 dotnet test AVAERD.sln
 ```
 
-`AVAERD_SHOTS=folder dotnet test --filter RenderTests` saves the README's pictures.
+`docs/manual/build.sh` takes the pictures (through the tests, on Avalonia's headless platform) and builds the user
+guide's Word and PDF files from `docs/manual/build.js`; it needs Node with `docx` (`npm install` in `docs/manual`),
+ImageMagick and LibreOffice. `--no-shots` reuses the pictures.
 
 Every push to `main` builds and tests, then publishes self-contained single-file builds for win-x64, win-x86,
 win-arm64, linux-x64, linux-arm64, linux-arm, osx-x64 and osx-arm64 to the rolling *latest* pre-release; a `v*`
@@ -135,6 +208,7 @@ AVAERD/
   Mcp/          The MCP server and its tools
   MainWindow, ConnectionStringDialog, Dialogs (message, question, join path)
 samples/        shop.sql and legacy.sql (no declared keys), and the .db files they build
+docs/manual/    The user guide (.docx, .pdf), its builder and its pictures
 tests/          xUnit v3: the sample schema, layout, routing, exports, files, MCP, the window, both servers
 ```
 

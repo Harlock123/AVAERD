@@ -9,7 +9,7 @@ namespace AVAERD.Tests;
 /// The PNG export, drawn with Skia on Avalonia's headless platform, as the window draws. Set AVAERD_SHOTS to a
 /// folder to keep the pictures.
 /// </summary>
-public class RenderTests
+public sealed partial class RenderTests
 {
     /// <summary>
     /// One test, because Avalonia is set up once per process and its UI thread is the thread that set it up: the
@@ -107,5 +107,7 @@ public class RenderTests
         Assert.True(new FileInfo(implied).Length > 10_000);
         var wide = new ErdDiagram(SchemaTests.Wide()) { ShowLikely = true };
         SceneRenderer.SavePng(wide, Path.Combine(folder, "wide.png"), scale: 0.6);
+
+        ManualShots();
     }
 }

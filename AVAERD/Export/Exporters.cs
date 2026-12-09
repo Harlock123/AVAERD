@@ -80,7 +80,7 @@ public static class MermaidExport
             var parent = d.Schema.IsOptional(r) ? "|o" : "||";
             var child = d.Schema.IsOneToOne(r) ? "o|" : "o{";
             var line = r.Inferred ? ".." : "--";
-            var label = r.Inferred ? "likely " + string.Join(", ", r.FromColumns) : string.Join(", ", r.FromColumns);
+            var label = r.Inferred ? "implied " + string.Join(", ", r.FromColumns) : string.Join(", ", r.FromColumns);
             sb.Append($"    {Id(d.Schema.Find(r.ToTable)!)} {parent}{line}{child} {Id(d.Schema.Find(r.FromTable)!)} : \"{label.Replace("\"", "'")}\"\n");
         }
         return sb.ToString();
@@ -105,10 +105,10 @@ public static class MarkdownExport
         var tables = d.VisibleTables.ToList();
         var sb = new StringBuilder();
         sb.Append($"# Data dictionary: {s.Source}\n\n");
-        sb.Append($"{s.Engine}, read {s.ReadAt.ToLocalTime():yyyy-MM-dd HH:mm}. {tables.Count(t => !t.IsView)} tables, {tables.Count(t => t.IsView)} views, ");
-        sb.Append($"{s.Relationships.Count(r => !r.Inferred)} foreign keys");
-        var likely = s.Relationships.Count(r => r.Inferred);
-        sb.Append(likely > 0 ? $" and {likely} likely keys that aren't declared.\n\n" : ".\n\n");
+        sb.Append($"{s.Engine}, read {s.ReadAt.ToLocalTime():yyyy-MM-dd HH:mm}. {Plural(tables.Count(t => !t.IsView), "table")}, {Plural(tables.Count(t => t.IsView), "view")}, ");
+        sb.Append(Plural(s.Relationships.Count(r => !r.Inferred), "foreign key"));
+        var implied = s.Relationships.Count(r => r.Inferred);
+        sb.Append(implied > 0 ? $" and {Plural(implied, "implied relationship")} that the database doesn't declare.\n\n" : ".\n\n");
 
         sb.Append("## Contents\n\n");
         foreach (var t in tables) sb.Append($"- [{t.FullName}](#{Anchor(t.FullName)}){(t.IsView ? " (view)" : "")}\n");
@@ -124,7 +124,7 @@ public static class MarkdownExport
             foreach (var c in t.Columns)
             {
                 var refs = outgoing.Where(r => r.FromColumns.Contains(c.Name, StringComparer.OrdinalIgnoreCase))
-                    .Select(r => $"{r.ToTable}.{r.ToColumns[r.FromColumns.FindIndex(x => x.Equals(c.Name, StringComparison.OrdinalIgnoreCase))]}{(r.Inferred ? " (likely)" : "")}");
+                    .Select(r => $"{r.ToTable}.{r.ToColumns[r.FromColumns.FindIndex(x => x.Equals(c.Name, StringComparison.OrdinalIgnoreCase))]}{(r.Inferred ? " (implied)" : "")}");
                 var key = string.Join(", ", new[] { c.PrimaryKey ? "PK" : "", outgoing.Any(r => r.FromColumns.Contains(c.Name, StringComparer.OrdinalIgnoreCase)) ? "FK" : "" }.Where(k => k.Length > 0));
                 sb.Append($"| {Cell(c.Name)} | {Cell(c.Type)} | {(c.Nullable ? "yes" : "no")} | {key} | {Cell(string.Join("; ", refs))} |\n");
             }
@@ -132,7 +132,7 @@ public static class MarkdownExport
             if (unique.Count > 0) sb.Append($"\nUnique: {string.Join("; ", unique.Select(k => string.Join(", ", k)))}.\n");
             var incoming = s.Relationships.Where(r => r.ToTable.Equals(t.FullName, StringComparison.OrdinalIgnoreCase)).ToList();
             if (incoming.Count > 0)
-                sb.Append($"\nReferred to by: {string.Join("; ", incoming.Select(r => $"{r.FromTable} ({string.Join(", ", r.FromColumns)}){(r.Inferred ? " (likely)" : "")}"))}.\n");
+                sb.Append($"\nReferred to by: {string.Join("; ", incoming.Select(r => $"{r.FromTable} ({string.Join(", ", r.FromColumns)}){(r.Inferred ? " (implied)" : "")}"))}.\n");
             sb.Append('\n');
         }
         return sb.ToString();
@@ -141,4 +141,6 @@ public static class MarkdownExport
     private static string Cell(string s) => s.Replace("|", "\\|");
 
     private static string Anchor(string s) => new string(s.ToLowerInvariant().Where(c => char.IsLetterOrDigit(c) || c is '-' or '_').ToArray());
+
+    private static string Plural(int n, string noun) => $"{n} {noun}{(n == 1 ? "" : "s")}";
 }
