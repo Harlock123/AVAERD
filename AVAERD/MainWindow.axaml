@@ -6,7 +6,7 @@
         Width="1400" Height="860" MinWidth="800" MinHeight="500">
 
     <DockPanel>
-        <Menu DockPanel.Dock="Top">
+        <Menu x:Name="mnuMain" DockPanel.Dock="Top">
             <MenuItem Header="_File">
                 <MenuItem Header="_Connect to a Database…" InputGesture="Ctrl+Shift+O" HotKey="Ctrl+Shift+O" Click="Connect_Click" />
                 <MenuItem Header="Open a SQLite _File…" Click="OpenSqlite_Click" />
@@ -46,6 +46,8 @@
                 <MenuItem x:Name="mnuShowTypes" Header="Show Column _Types" ToggleType="CheckBox" IsChecked="True" Click="ShowTypes_Click" />
                 <MenuItem x:Name="mnuShowLikely" Header="Show _Implied Relationships (not declared)" InputGesture="Ctrl+I" HotKey="Ctrl+I" ToggleType="CheckBox" Click="ShowLikely_Click" />
                 <MenuItem x:Name="mnuImpliedColour" Header="Implied Relationship _Colour" />
+                <Separator />
+                <MenuItem x:Name="mnuTheme" Header="_Theme" />
             </MenuItem>
             <MenuItem Header="_Database">
                 <MenuItem Header="_Refresh Schema" InputGesture="F5" HotKey="F5" Click="Refresh_Click" />
@@ -58,7 +60,7 @@
             </MenuItem>
         </Menu>
 
-        <Border DockPanel.Dock="Bottom" Background="{DynamicResource SystemControlBackgroundBaseLowBrush}" Padding="8,3">
+        <Border x:Name="bdrStatus" DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" Padding="8,3">
             <Grid ColumnDefinitions="*,Auto">
                 <TextBlock x:Name="txtStatus" Text="Connect to a database (File › Connect) or open a SQLite file or a saved diagram." FontSize="12" />
                 <TextBlock x:Name="txtZoom" Grid.Column="1" Text="100%" FontSize="12" Margin="12,0,0,0" />
@@ -67,7 +69,8 @@
 
         <Grid ColumnDefinitions="260,4,*,4,320">
             <!-- Tables: find, show and hide -->
-            <DockPanel Grid.Column="0" Margin="8">
+            <Border x:Name="bdrTables" Grid.Column="0">
+            <DockPanel Margin="8">
                 <TextBlock DockPanel.Dock="Top" Text="Tables" FontWeight="SemiBold" Margin="0,0,0,6" />
                 <TextBox x:Name="txtFilter" DockPanel.Dock="Top" Watermark="Filter by table or column name" TextChanged="Filter_TextChanged" Margin="0,0,0,6" />
                 <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
@@ -77,8 +80,9 @@
                             ToolTip.Tip="Show only the selected table and the tables it joins to" />
                 </WrapPanel>
                 <TextBlock x:Name="txtCounts" DockPanel.Dock="Bottom" FontSize="11" Opacity="0.7" Margin="0,6,0,0" TextWrapping="Wrap" />
-                <ListBox x:Name="lstTables" SelectionChanged="Tables_SelectionChanged" />
+                <ListBox x:Name="lstTables" SelectionChanged="Tables_SelectionChanged" Background="Transparent" />
             </DockPanel>
+            </Border>
 
             <GridSplitter Grid.Column="1" ResizeDirection="Columns" />
 
@@ -87,7 +91,7 @@
             <GridSplitter Grid.Column="3" ResizeDirection="Columns" />
 
             <!-- The selected table -->
-            <ScrollViewer Grid.Column="4">
+            <ScrollViewer x:Name="scrDetails" Grid.Column="4">
                 <StackPanel x:Name="pnlDetails" Margin="10" Spacing="4" />
             </ScrollViewer>
         </Grid>

@@ -147,6 +147,19 @@ public sealed class ErdCanvas : Control
 
     public double Zoom => _zoom;
 
+    /// <summary>The colours the window draws in (the theme's); exports keep the print look.</summary>
+    public DiagramColours Colours
+    {
+        get => _colours;
+        set
+        {
+            _colours = value;
+            Invalidate();
+        }
+    }
+
+    private DiagramColours _colours = DiagramColours.Print;
+
     /// <summary>Redraws after the diagram changed.</summary>
     public void Invalidate()
     {
@@ -162,10 +175,10 @@ public sealed class ErdCanvas : Control
 
     public override void Render(DrawingContext ctx)
     {
-        ctx.FillRectangle(new ImmutableSolidColorBrush(Color.Parse("#f3f4f6")), new Rect(Bounds.Size));
+        ctx.FillRectangle(new ImmutableSolidColorBrush(Color.Parse(_colours.Canvas)), new Rect(Bounds.Size));
         if (_diagram == null) return;
         DrawGrid(ctx);
-        _scene ??= Scene.Build(_diagram, _selected);
+        _scene ??= Scene.Build(_diagram, _selected, _colours);
         var view = new Rect(-_offset.X / _zoom, -_offset.Y / _zoom, Bounds.Width / _zoom, Bounds.Height / _zoom);
         using (ctx.PushTransform(Matrix.CreateScale(_zoom, _zoom) * Matrix.CreateTranslation(_offset.X, _offset.Y)))
             SceneRenderer.Draw(ctx, _scene, view);
@@ -175,7 +188,7 @@ public sealed class ErdCanvas : Control
     {
         var step = 40 * _zoom;
         if (step < 12) return;
-        var pen = new Pen(new ImmutableSolidColorBrush(Color.Parse("#e5e7eb")), 1);
+        var pen = new Pen(new ImmutableSolidColorBrush(Color.Parse(_colours.Grid)), 1);
         for (var x = _offset.X % step; x < Bounds.Width; x += step) ctx.DrawLine(pen, new Point(x, 0), new Point(x, Bounds.Height));
         for (var y = _offset.Y % step; y < Bounds.Height; y += step) ctx.DrawLine(pen, new Point(0, y), new Point(Bounds.Width, y));
     }

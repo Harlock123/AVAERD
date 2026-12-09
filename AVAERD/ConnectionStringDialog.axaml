@@ -67,7 +67,7 @@
             <TextBlock Text="Connection String (editable):" FontSize="12" />
             <TextBox x:Name="txtConnectionString" AcceptsReturn="True"
                      Height="60" TextWrapping="Wrap" />
-            <TextBlock x:Name="txtStatus" FontSize="10" Foreground="Gray" TextWrapping="Wrap" />
+            <TextBlock x:Name="txtStatus" FontSize="10" Opacity="0.7" TextWrapping="Wrap" />
         </StackPanel>
 
         <!-- OK / Cancel -->

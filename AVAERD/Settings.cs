@@ -5,6 +5,9 @@ namespace AVAERD;
 /// <summary>The window's preferences, kept between runs in the user's settings folder (not in .erd files).</summary>
 public sealed class Settings
 {
+    /// <summary>View › Theme: "System" (light or dark as the computer is set; dark where it doesn't say) or a palette's name.</summary>
+    public string Theme { get; set; } = AppTheme.FollowSystem;
+
     /// <summary>The colour implied (undeclared) relationships and their FK marks are drawn in.</summary>
     public string ImpliedColour { get; set; } = Diagram.Scene.LikelyLine;
 
@@ -18,7 +21,10 @@ public sealed class Settings
         ("_Red", "#e03131"),
     ];
 
-    private static string FilePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AVAERD", "settings.json");
+    /// <summary>Where settings live: the user's settings folder; tests point it elsewhere.</summary>
+    internal static string Folder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AVAERD");
+
+    private static string FilePath => Path.Combine(Folder, "settings.json");
 
     public static Settings Load()
     {

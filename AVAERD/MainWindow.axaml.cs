@@ -39,6 +39,15 @@ public partial class MainWindow : Window
             item.Click += ImpliedColour_Click;
             mnuImpliedColour.Items.Add(item);
         }
+        FillThemeMenu();
+        Background = Look.Window;
+        Foreground = Look.Text;
+        mnuMain.Background = Look.Bar;
+        bdrStatus.Background = Look.Bar;
+        bdrStatus.BorderBrush = Look.Border;
+        bdrTables.Background = Look.Bar;
+        scrDetails.Background = Look.Bar;
+        UseTheme(_settings.Theme);
         canvas.SelectionChanged += OnSelectionChanged;
         canvas.Editing += Checkpoint;
         canvas.Edited += () => MarkDirty();
@@ -568,9 +577,9 @@ public partial class MainWindow : Window
             var c = table.Columns[i];
             grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             var mark = (c.PrimaryKey ? "PK " : "") + (fks.Contains(c.Name) ? "FK" : "");
-            AddCell(grid, i, 0, mark.Trim(), 11, c.PrimaryKey ? Brushes.DarkGoldenrod : declared.Contains(c.Name) ? Brushes.SteelBlue : new ImmutableSolidColorBrush(Color.Parse(_settings.ImpliedColour)), FontWeight.Bold);
+            AddCell(grid, i, 0, mark.Trim(), 11, c.PrimaryKey ? Look.Value : declared.Contains(c.Name) ? Look.Link : new ImmutableSolidColorBrush(Color.Parse(_settings.ImpliedColour)), FontWeight.Bold);
             AddCell(grid, i, 1, c.Name, 13, null, c.PrimaryKey ? FontWeight.SemiBold : FontWeight.Normal);
-            AddCell(grid, i, 2, c.Type + (c.Nullable ? " null" : ""), 11, Brushes.Gray, FontWeight.Normal);
+            AddCell(grid, i, 2, c.Type + (c.Nullable ? " null" : ""), 11, Look.Dim, FontWeight.Normal);
         }
         pnlDetails.Children.Add(grid);
 

@@ -50,6 +50,33 @@ public class RenderTests
         Assert.True(window.mnuShowLikely.IsChecked);
         texts = details.GetLogicalDescendants().OfType<Avalonia.Controls.TextBlock>().Select(t => t.Text).ToList();
         Assert.Contains(texts, t => t != null && t.Contains("audit_log.order_id") && t.Contains("implied"));
+        // View › Theme: System first and chosen by default (dark, since the test machine doesn't say), then every
+        // palette; a choice recolours the window and the diagram, and is remembered.
+        var themes = ((IEnumerable<object>)window.ThemeMenu.ItemsSource!).OfType<Avalonia.Controls.MenuItem>().ToList();
+        Assert.Equal(Palette.All.Count + 1, themes.Count);
+        Assert.True(themes.Single(m => (string?)m.Tag == AppTheme.FollowSystem).IsChecked);
+        Assert.Equal(Palette.Dark.Window, ((Avalonia.Media.ISolidColorBrush)window.Background!).Color);
+        var nord = Palette.Named("Nord")!;
+        window.UseTheme("Nord");
+        Assert.Equal(nord.Window, ((Avalonia.Media.ISolidColorBrush)window.Background!).Color);
+        Assert.Equal(DiagramColours.From(nord), window.canvas.Colours);
+        Assert.True(themes.Single(m => (string?)m.Tag == "Nord").IsChecked);
+        Assert.Equal("Nord", Settings.Load().Theme);
+        window.UseTheme("Light");
+        Assert.Equal(Avalonia.Styling.ThemeVariant.Light, Avalonia.Application.Current!.RequestedThemeVariant);
+        if (Environment.GetEnvironmentVariable("AVAERD_SHOTS") is { Length: > 0 } shotsByTheme)
+            foreach (var theme in new[] { "Dark", "Light", "Nord", "Solarized Light" })
+            {
+                window.UseTheme(theme);
+                window.Width = 1600;
+                window.Height = 940;
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                window.canvas.ZoomToFit();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                window.CaptureRenderedFrame()?.Save(Path.Combine(Directory.CreateDirectory(shotsByTheme).FullName, $"window-{theme.Replace(' ', '-')}.png"));
+            }
+        window.UseTheme(AppTheme.FollowSystem);
+
         if (Environment.GetEnvironmentVariable("AVAERD_SHOTS") is { Length: > 0 } shots)
         {
             // The README's picture of the window: a wide window, fitted, with orders selected.

@@ -27,20 +27,16 @@ public sealed class Scene
     public Box Bounds { get; private set; }
 
     public const string Paper = "#ffffff";
-    public const string Ink = "#1f2933";
-    public const string Faint = "#7b8794";
-    public const string Line = "#52606d";
-    public const string Accent = "#e8590c";
     /// <summary>Implied relationships (not declared, found from column names) and their FK marks.</summary>
     public const string LikelyLine = "#0b9e75";
-    private const string RowStripe = "#f5f7fa";
-    private const string BoxStroke = "#9aa5b1";
 
     /// <summary>Header colours, one per schema in turn.</summary>
     private static readonly string[] SchemaColours = ["#2f6db5", "#2b8a3e", "#7048e8", "#c2255c", "#0c8599", "#e67700", "#5c7cfa", "#862e9c"];
 
-    public static Scene Build(ErdDiagram d, string? selected = null)
+    /// <summary>The shapes for a diagram, in <paramref name="colours"/> (the print look if not given).</summary>
+    public static Scene Build(ErdDiagram d, string? selected = null, DiagramColours? colours = null)
     {
+        var k = colours ?? DiagramColours.Print;
         var scene = new Scene();
         var cmp = StringComparer.OrdinalIgnoreCase;
         var schemas = d.Schema.Tables.Select(t => t.Schema).Distinct(cmp).Order(cmp).ToList();
@@ -53,10 +49,10 @@ public sealed class Scene
         {
             var hot = selected != null && (cmp.Equals(r.FromTable, selected) || cmp.Equals(r.ToTable, selected));
             // Implied lines keep their own colour when lit up, so they still stand apart from declared ones.
-            var colour = r.Inferred ? d.ImpliedColour : hot ? Accent : Line;
+            var colour = r.Inferred ? d.ImpliedColour : hot ? k.Selected : k.Line;
             var width = hot ? (r.Inferred ? 2.6 : 2.2) : r.Inferred ? 1.8 : 1.4;
             var prims = new List<Prim> { new LinePrim(path, colour, width, r.Inferred) };
-            prims.AddRange(Ends(path, d.Schema.IsOneToOne(r), d.Schema.IsOptional(r), colour, width));
+            prims.AddRange(Ends(path, d.Schema.IsOneToOne(r), d.Schema.IsOptional(r), colour, width, k.Paper));
             scene.Groups.Add(new SceneGroup("rel:" + r.Name + ":" + r.FromTable, Box.Union(path.Select(p => new Box(p.X, p.Y, 0, 0))).Inflate(12), prims));
         }
 
@@ -64,12 +60,12 @@ public sealed class Scene
         {
             var box = d.BoxOf(t);
             var isSelected = cmp.Equals(t.FullName, selected);
-            var header = t.IsView ? "#616e7c" : SchemaColours[Math.Max(0, schemas.FindIndex(s => cmp.Equals(s, t.Schema))) % SchemaColours.Length];
+            var header = t.IsView ? k.ViewHeader : SchemaColours[Math.Max(0, schemas.FindIndex(s => cmp.Equals(s, t.Schema))) % SchemaColours.Length];
             var prims = new List<Prim>
             {
                 // A soft shadow, the box, its header band and a square-off under the header's rounded top.
-                new RectPrim(box with { X = box.X + 2, Y = box.Y + 3 }, "#e4e7eb", null, 0, 6),
-                new RectPrim(box, Paper, null, 0, 6),
+                new RectPrim(box with { X = box.X + 2, Y = box.Y + 3 }, k.Shadow, null, 0, 6),
+                new RectPrim(box, k.Paper, null, 0, 6),
                 new RectPrim(box with { H = Metrics.HeaderHeight }, header, null, 0, 6),
                 new RectPrim(new Box(box.X, box.Y + Metrics.HeaderHeight - 6, box.W, 6), header, null),
                 new TextPrim(box.X + Metrics.PadX, box.Y + Metrics.HeaderHeight / 2 + 4.5, Metrics.TitleText(t), "#ffffff", Metrics.TitleSize, Bold: true, Italic: t.IsView),
@@ -82,15 +78,15 @@ public sealed class Scene
                 var c = columns[i];
                 var top = box.Y + Metrics.HeaderHeight + i * Metrics.RowHeight;
                 var baseline = top + Metrics.RowHeight / 2 + 4;
-                if (i % 2 == 1) prims.Add(new RectPrim(new Box(box.X + 1, top, box.W - 2, Metrics.RowHeight), RowStripe, null));
+                if (i % 2 == 1) prims.Add(new RectPrim(new Box(box.X + 1, top, box.W - 2, Metrics.RowHeight), k.RowStripe, null));
                 var mark = c.PrimaryKey && fks.Contains(c.Name) ? "PF" : c.PrimaryKey ? "PK" : fks.Contains(c.Name) ? "FK" : "";
                 if (mark.Length > 0)
-                    prims.Add(new TextPrim(box.X + Metrics.PadX, baseline, mark, c.PrimaryKey ? "#b7791f" : declared.Contains(c.Name) ? "#2f6db5" : d.ImpliedColour, 9.5, Bold: true));
-                prims.Add(new TextPrim(box.X + Metrics.PadX + Metrics.KeyMarkWidth, baseline, c.Name, Ink, Metrics.FontSize, Bold: c.PrimaryKey, Italic: c.Nullable && !c.PrimaryKey));
+                    prims.Add(new TextPrim(box.X + Metrics.PadX, baseline, mark, c.PrimaryKey ? k.PkMark : declared.Contains(c.Name) ? k.FkMark : d.ImpliedColour, 9.5, Bold: true));
+                prims.Add(new TextPrim(box.X + Metrics.PadX + Metrics.KeyMarkWidth, baseline, c.Name, k.Ink, Metrics.FontSize, Bold: c.PrimaryKey, Italic: c.Nullable && !c.PrimaryKey));
                 if (d.ShowTypes)
-                    prims.Add(new TextPrim(box.Right - Metrics.PadX, baseline, c.Type, Faint, 11, Anchor: "end"));
+                    prims.Add(new TextPrim(box.Right - Metrics.PadX, baseline, c.Type, k.Faint, 11, Anchor: "end"));
             }
-            prims.Add(new RectPrim(box, null, isSelected ? Accent : related.Contains(t.FullName) ? "#f08c00" : BoxStroke, isSelected ? 2.5 : 1, 6));
+            prims.Add(new RectPrim(box, null, isSelected ? k.Selected : related.Contains(t.FullName) ? k.Related : k.BoxStroke, isSelected ? 2.5 : 1, 6));
             scene.Groups.Add(new SceneGroup("table:" + t.FullName, box.Inflate(4), prims));
         }
 
@@ -103,7 +99,7 @@ public sealed class Scene
     /// bar), always with a circle for "or none". The parent (path end) end is "exactly one" (two bars), or "zero or
     /// one" (a circle and a bar) when the child's key may be empty.
     /// </summary>
-    private static IEnumerable<Prim> Ends(IReadOnlyList<Pt> path, bool oneToOne, bool optional, string colour, double width)
+    private static IEnumerable<Prim> Ends(IReadOnlyList<Pt> path, bool oneToOne, bool optional, string colour, double width, string paper)
     {
         if (path.Count < 2) yield break;
         // Child end: path[0] is on the child's box edge; the line leaves along path[0] -> path[1].
@@ -117,14 +113,14 @@ public sealed class Scene
             yield return new LinePrim([new Pt(c0.X - cy * 6, c0.Y + cx * 6), tip, new Pt(c0.X + cy * 6, c0.Y - cx * 6)], colour, width);
             yield return new LinePrim([c0, tip], colour, width);
         }
-        yield return new CirclePrim(new Pt(c0.X + cx * 17, c0.Y + cy * 17), 4, colour, Paper, width);
+        yield return new CirclePrim(new Pt(c0.X + cx * 17, c0.Y + cy * 17), 4, colour, paper, width);
 
         // Parent end.
         var (px, py) = Unit(path[^1], path[^2]);
         var p0 = path[^1];
         yield return Bar(p0, px, py, 8, colour, width);
         if (optional)
-            yield return new CirclePrim(new Pt(p0.X + px * 16, p0.Y + py * 16), 4, colour, Paper, width);
+            yield return new CirclePrim(new Pt(p0.X + px * 16, p0.Y + py * 16), 4, colour, paper, width);
         else
             yield return Bar(p0, px, py, 13, colour, width);
     }

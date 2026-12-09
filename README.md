@@ -34,6 +34,10 @@ executable, and doubles as an MCP server so an AI agent can read and explain a s
   it. They start hidden; a saved diagram remembers the setting. *View › Implied Relationship Colour* picks
   green, purple, magenta, blue or red (remembered between runs); implied lines keep that colour when their table
   is selected, so they never blend into the declared ones.
+- **Themes.** *View › Theme* offers System (follows this computer: light or dark as the desktop is set, dark
+  where it doesn't say) and the same dark and light palettes as AVASyntheticPatients: Dark, Nord, Dracula,
+  Solarized, Monokai, Gruvbox, One Dark, Tokyo Night, Catppuccin, Sepia, Light and high-contrast ones. The
+  window and the diagram follow it; SVG and PNG exports keep the white print look. The choice is remembered.
 - **Explore.** Drag tables, pan, zoom about the pointer. Click a table to light up its relationships and see its
   columns, unique keys and what it refers to and what refers to it; click a relationship to go there. Filter
   the table list by table or column name, show and hide tables, or keep only the selected table's neighbours.

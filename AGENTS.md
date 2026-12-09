@@ -39,6 +39,10 @@ sqlite3 samples/shop.db < samples/shop.sql                 # rebuild the sample 
 - `Export/Exporters.cs`: SVG (from the same `Scene`), Mermaid, Markdown.
 - `Mcp/ErdServer.cs`: the server (ModelContextProtocol.Core over stdio) and `ErdTools`, its tools.
 - `MainWindow.axaml(.cs)`, `Dialogs.cs`, `ConnectionStringDialog` (copied from AVAQueryBuilder; fix both).
+- `Theme.cs` (`Palette`, `AppTheme`) and `Look.cs` are copied from AVASyntheticPatients (fix both);
+  `MainWindow.Theme.cs` is View › Theme. `Diagram/DiagramColours.cs`: the diagram's colours, `Print` for exports
+  and `From(palette)` for the window. `Settings.cs`: preferences (theme, implied colour) in the user's settings
+  folder; tests point `Settings.Folder` at a temporary one (`TestSetup.cs`).
 - `tests/AVAERD.Tests`: `SchemaTests` (the sample, layout, routing, exports, files), `McpTests` (tools and the
   protocol), `RenderTests` (the window and PNG on Avalonia.Headless: one test, because the UI thread is the thread
   that set Avalonia up), `EngineTests` (real PostgreSQL and SQL Server, skipped without servers).
