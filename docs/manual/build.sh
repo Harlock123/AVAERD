@@ -21,6 +21,9 @@ if [[ "${1:-}" != "--no-shots" ]]; then
   magick "$images/selected-close.png" -crop 1012x620+264+150 +repage "$images/selected-close-canvas.png"
   magick "$images/implied-close.png" -crop 1012x640+264+120 +repage "$images/implied-close-canvas.png"
   magick "$images/implied-on.png" -crop 320x260+1280+30 +repage "$images/implied-details.png"
+  magick "$images/filter-arranged.png" -crop 1260x670+0+30 +repage "$images/filter-arranged-crop.png"
+  magick "$images/implied-keys-only.png" -crop 1336x700+264+30 +repage "$images/implied-keys-only-crop.png"
+  # review-implied.png, script-keys.png and about.png are the dialogs themselves.
 fi
 
 (cd "$here" && node build.js "$version" "$out.docx")

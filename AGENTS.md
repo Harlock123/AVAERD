@@ -36,7 +36,13 @@ sqlite3 samples/shop.db < samples/shop.sql                 # rebuild the sample 
   `AutoLayout.cs`: layered layout per connected group, then packing. `Scene.cs`: `Scene.Build` turns a diagram into
   primitive shapes, and `Router` makes the lines. `ErdCanvas.cs`: `SceneRenderer` (Avalonia drawing, PNG) and
   the interactive `ErdCanvas`.
-- `Export/Exporters.cs`: SVG (from the same `Scene`), Mermaid, Markdown.
+- `Export/Exporters.cs`: SVG (from the same `Scene`), Mermaid, Markdown. `Export/KeyScript.cs`: the kept implied
+  relationships as ALTER TABLE statements, and `KeyScriptLinter`, the notes shown under the script.
+- Reviewed implied relationships: `ErdDiagram.Review` takes turned-down ones out of `Schema.Relationships` into
+  `ErdDiagram.Rejected` (saved in the `.erd`, kept out again by `Refresh`), so everything downstream simply doesn't
+  see them. `ImpliedDialogs.cs` holds the review and script windows; `ImpliedReviewTests` pins both down.
+- SyntaxColorizer (the script's editor) is 1.2.0 from `packages/` via `nuget.config` until that version is on
+  nuget.org; its styles are included in `App.axaml`.
 - `Mcp/ErdServer.cs`: the server (ModelContextProtocol.Core over stdio) and `ErdTools`, its tools.
 - `MainWindow.axaml(.cs)`, `Dialogs.cs`, `ConnectionStringDialog` (copied from AVAQueryBuilder; fix both).
 - `Theme.cs` (`Palette`, `AppTheme`) and `Look.cs` are copied from AVASyntheticPatients (fix both);

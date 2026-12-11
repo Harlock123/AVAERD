@@ -1,3 +1,4 @@
+using AVAERD.Export;
 using AVAERD.Model;
 using Microsoft.Data.SqlClient;
 using Npgsql;
@@ -34,6 +35,7 @@ public class EngineTests
         try
         {
             Check(SchemaReader.Read(DbEngine.PostgreSql, cs), s, hr, "numeric(10, 2)", "character varying(200)");
+            ScriptsRealKeys(DbEngine.PostgreSql, cs, s);
         }
         finally
         {
@@ -63,6 +65,7 @@ public class EngineTests
                 "CREATE VIEW dbo.order_view AS SELECT order_id FROM dbo.orders",
             ]);
             Check(SchemaReader.Read(DbEngine.SqlServer, cs), "dbo", "hr", "decimal(10, 2)", "nvarchar(200)");
+            ScriptsRealKeys(DbEngine.SqlServer, cs, "dbo");
         }
         finally
         {
@@ -102,6 +105,35 @@ public class EngineTests
         var likely = Assert.Single(rels, r => r.Inferred);
         Assert.Equal($"{s}.notes", likely.FromTable);
         Assert.Equal($"{s}.orders", likely.ToTable);
+    }
+
+    /// <summary>
+    /// Script Real Keys from Implied, run for real: a parent with no declared key (so the script adds a unique one) and
+    /// a child row whose parent isn't there (which the default, unchecked keys let stay). Read again, every implied
+    /// relationship is a declared foreign key.
+    /// </summary>
+    private static void ScriptsRealKeys(DbEngine engine, string cs, string s)
+    {
+        Exec(engine, cs, [
+            $"CREATE TABLE {s}.vendors (vendor_id int NOT NULL, name varchar(50))",
+            $"CREATE TABLE {s}.parts (part_id int PRIMARY KEY, vendor_id int)",
+            $"INSERT INTO {s}.vendors VALUES (1, 'Acme')",
+            $"INSERT INTO {s}.parts VALUES (10, 1), (11, 99)",
+        ]);
+        var before = SchemaReader.Read(engine, cs);
+        var implied = before.Relationships.Where(r => r.Inferred && r.FromTable.StartsWith(s + ".")).ToList();
+        Assert.Contains(implied, r => r.FromTable == $"{s}.parts" && r.ToTable == $"{s}.vendors");
+        Assert.Contains(implied, r => r.FromTable == $"{s}.notes" && r.ToTable == $"{s}.orders");
+
+        var script = KeyScript.Write(before, implied);
+        Assert.Contains("UNIQUE", script);
+        Exec(engine, cs, [script]);
+
+        var after = SchemaReader.Read(engine, cs);
+        foreach (var r in implied)
+            Assert.Contains(after.Relationships, d => !d.Inferred && d.FromTable == r.FromTable && d.ToTable == r.ToTable &&
+                                                     d.FromColumns.SequenceEqual(r.FromColumns, StringComparer.OrdinalIgnoreCase));
+        Assert.DoesNotContain(after.Relationships, r => r.Inferred && r.FromTable.StartsWith(s + "."));
     }
 
     private static void Exec(DbEngine engine, string cs, string[] statements)

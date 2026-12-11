@@ -71,17 +71,16 @@ public sealed class Scene
                 new TextPrim(box.X + Metrics.PadX, box.Y + Metrics.HeaderHeight / 2 + 4.5, Metrics.TitleText(t), "#ffffff", Metrics.TitleSize, Bold: true, Italic: t.IsView),
             };
             var columns = d.ShownColumns(t);
-            var fks = d.Schema.ForeignKeyColumns(t.FullName, d.ShowLikely);
-            var declared = d.Schema.ForeignKeyColumns(t.FullName, includeInferred: false);
+            var marks = d.KeyMarks(t);
             for (var i = 0; i < columns.Count; i++)
             {
                 var c = columns[i];
                 var top = box.Y + Metrics.HeaderHeight + i * Metrics.RowHeight;
                 var baseline = top + Metrics.RowHeight / 2 + 4;
                 if (i % 2 == 1) prims.Add(new RectPrim(new Box(box.X + 1, top, box.W - 2, Metrics.RowHeight), k.RowStripe, null));
-                var mark = c.PrimaryKey && fks.Contains(c.Name) ? "PF" : c.PrimaryKey ? "PK" : fks.Contains(c.Name) ? "FK" : "";
-                if (mark.Length > 0)
-                    prims.Add(new TextPrim(box.X + Metrics.PadX, baseline, mark, c.PrimaryKey ? k.PkMark : declared.Contains(c.Name) ? k.FkMark : d.ImpliedColour, 9.5, Bold: true));
+                if (marks.TryGetValue(c.Name, out var mark))
+                    prims.Add(new TextPrim(box.X + Metrics.PadX, baseline, mark.Mark,
+                        mark.Kind switch { KeyKind.Primary => k.PkMark, KeyKind.Foreign => k.FkMark, _ => d.ImpliedColour }, 9.5, Bold: true));
                 prims.Add(new TextPrim(box.X + Metrics.PadX + Metrics.KeyMarkWidth, baseline, c.Name, k.Ink, Metrics.FontSize, Bold: c.PrimaryKey, Italic: c.Nullable && !c.PrimaryKey));
                 if (d.ShowTypes)
                     prims.Add(new TextPrim(box.Right - Metrics.PadX, baseline, c.Type, k.Faint, 11, Anchor: "end"));

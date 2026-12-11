@@ -22,8 +22,8 @@ public partial class MainWindow : Window
     private bool _dirty;
     private bool _fitPending;
 
-    private readonly Stack<(Dictionary<string, Pt>, HashSet<string>, Detail, bool, bool)> _undo = new();
-    private readonly Stack<(Dictionary<string, Pt>, HashSet<string>, Detail, bool, bool)> _redo = new();
+    private readonly Stack<DiagramState> _undo = new();
+    private readonly Stack<DiagramState> _redo = new();
 
     public MainWindow()
     {
@@ -181,6 +181,7 @@ public partial class MainWindow : Window
     private void Show(ErdDiagram diagram)
     {
         _diagram = diagram;
+        diagram.Filter = CurrentFilter();
         diagram.ImpliedColour = _settings.ImpliedColour;
         _undo.Clear();
         _redo.Clear();
@@ -191,6 +192,7 @@ public partial class MainWindow : Window
         mnuNameOnly.IsChecked = diagram.Detail == Detail.NameOnly;
         mnuShowTypes.IsChecked = diagram.ShowTypes;
         mnuShowLikely.IsChecked = diagram.ShowLikely;
+        UpdateImpliedMenus();
         FillTables();
         ShowDetails(null);
         UpdateTitle();
@@ -334,6 +336,7 @@ public partial class MainWindow : Window
     /// <summary>After any change to the diagram: redraw, refill the list, and note the unsaved change.</summary>
     private void Changed()
     {
+        UpdateImpliedMenus();
         canvas.Invalidate();
         FillTables();
         ShowDetails(canvas.Selected);
@@ -344,7 +347,7 @@ public partial class MainWindow : Window
 
     private void Redo_Click(object? sender, RoutedEventArgs e) => Step(_redo, _undo, "Redid");
 
-    private void Step(Stack<(Dictionary<string, Pt>, HashSet<string>, Detail, bool, bool)> from, Stack<(Dictionary<string, Pt>, HashSet<string>, Detail, bool, bool)> to, string verb)
+    private void Step(Stack<DiagramState> from, Stack<DiagramState> to, string verb)
     {
         if (_diagram == null || from.Count == 0) return;
         to.Push(_diagram.Snapshot());
@@ -425,8 +428,45 @@ public partial class MainWindow : Window
         Changed();
         var n = _diagram.VisibleRelationships.Count(r => r.Inferred);
         Status(show
-            ? $"Showing {Count(n, "implied relationship")}, dashed in their own colour: columns named like another table's key that the database doesn't declare."
+            ? $"Showing {Count(n, "implied relationship")}, dashed in their own colour: columns named like another table's key that the database doesn't declare." +
+              (_diagram.ImpliedCandidates().Count > 0 ? " Keep them all, or pick which to keep with View › Review Implied Relationships (Ctrl+Shift+I)." : "")
             : "Implied relationships hidden: only declared foreign keys are drawn.");
+    }
+
+    /// <summary>Review and Script work on implied relationships, so they're there only while those are shown.</summary>
+    private void UpdateImpliedMenus()
+    {
+        var on = _diagram is { ShowLikely: true };
+        mnuReviewImplied.IsEnabled = on && _diagram!.ImpliedCandidates().Count > 0;
+        mnuScriptKeys.IsEnabled = on && _diagram!.AcceptedImplied().Count > 0;
+    }
+
+    private async void ReviewImplied_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_diagram is not { ShowLikely: true } || _diagram.ImpliedCandidates().Count == 0) return;
+        var review = new ReviewImpliedWindow(_diagram);
+        await review.ShowDialog(this);
+        if (review.Keep is not { } keep) return;
+        var before = _diagram.Rejected.Select(ErdDiagram.KeyOf).ToHashSet();
+        var after = _diagram.ImpliedCandidates().Select(ErdDiagram.KeyOf).Where(k => !keep.Contains(k)).ToHashSet();
+        if (before.SetEquals(after))
+        {
+            Status("No change to the implied relationships.");
+            return;
+        }
+        Checkpoint();
+        _diagram.Review(keep);
+        Changed();
+        Status($"Keeping {Count(_diagram.AcceptedImplied().Count, "implied relationship")}; {Count(_diagram.Rejected.Count, "turned down")}, left out of the diagram, exports and scripts.");
+    }
+
+    private async void ScriptKeys_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_diagram is not { ShowLikely: true }) return;
+        var keys = _diagram.AcceptedImplied();
+        if (keys.Count == 0) return;
+        var name = _path != null ? Path.GetFileNameWithoutExtension(_path) : SafeName(_diagram.Schema.Source);
+        await new KeyScriptWindow(_diagram.Schema, keys, $"{name}-implied-keys.sql").ShowDialog(this);
     }
 
     // ---------- The table list ----------
@@ -439,11 +479,10 @@ public partial class MainWindow : Window
         lstTables.Items.Clear();
         if (_diagram != null)
         {
-            var filter = txtFilter.Text?.Trim() ?? "";
+            var filter = _diagram.Filter;
             foreach (var t in _diagram.Schema.Tables)
             {
-                if (filter.Length > 0 && !t.FullName.Contains(filter, StringComparison.OrdinalIgnoreCase) &&
-                    !t.Columns.Any(c => c.Name.Contains(filter, StringComparison.OrdinalIgnoreCase))) continue;
+                if (filter != null && !filter.Matches(t)) continue;
                 var check = new CheckBox
                 {
                     // A TextBlock, not a string: a string content treats "_" as an access key and hides it.
@@ -458,7 +497,9 @@ public partial class MainWindow : Window
                 lstTables.Items.Add(new ListBoxItem { Content = check, Tag = t.FullName, Padding = new Thickness(4, 1) });
             }
             var shown = _diagram.VisibleTables.Count();
-            txtCounts.Text = $"{shown} of {_diagram.Schema.Tables.Count} shown. Drag tables to move them; drag the background to pan; the wheel zooms.";
+            txtCounts.Text = filter != null
+                ? $"{shown} of {_diagram.Schema.Tables.Count} shown: only listed tables are drawn while the filter has text. Arrange lays out just these."
+                : $"{shown} of {_diagram.Schema.Tables.Count} shown. Drag tables to move them; drag the background to pan; the wheel zooms.";
             SelectInList(canvas.Selected);
         }
         _filling = false;
@@ -485,7 +526,24 @@ public partial class MainWindow : Window
         MarkDirty();
     }
 
-    private void Filter_TextChanged(object? sender, TextChangedEventArgs e) => FillTables();
+    private TableFilter? CurrentFilter() => new TableFilter(txtFilter.Text) is { IsEmpty: false } f ? f : null;
+
+    /// <summary>The filter decides what the diagram draws, as well as what the list lists.</summary>
+    private void Filter_TextChanged(object? sender, TextChangedEventArgs e)
+    {
+        if (_diagram == null)
+        {
+            FillTables();
+            return;
+        }
+        _diagram.Filter = CurrentFilter();
+        if (canvas.Selected != null && !_diagram.IsVisible(canvas.Selected)) canvas.Selected = null;
+        FillTables();
+        UpdateImpliedMenus();
+        canvas.Invalidate();
+        ShowDetails(canvas.Selected);
+        canvas.ZoomToFit();
+    }
 
     private void Find_Click(object? sender, RoutedEventArgs e)
     {
@@ -509,8 +567,10 @@ public partial class MainWindow : Window
     {
         if (_diagram == null) return;
         Checkpoint();
-        _diagram.Hidden.Clear();
-        foreach (var t in _diagram.Schema.Tables.Where(hide)) _diagram.Hidden.Add(t.FullName);
+        // While the filter has text, only the listed tables change; the others keep their ticks for when it's cleared.
+        foreach (var t in _diagram.Schema.Tables.Where(t => _diagram.Filter == null || _diagram.Filter.Matches(t)))
+            if (hide(t)) _diagram.Hidden.Add(t.FullName);
+            else _diagram.Hidden.Remove(t.FullName);
         if (canvas.Selected != null && _diagram.Hidden.Contains(canvas.Selected)) canvas.Selected = null;
         Changed();
     }
@@ -526,6 +586,8 @@ public partial class MainWindow : Window
             Status("Select a table first: Only Neighbours shows it and the tables it joins to.");
             return;
         }
+        // Its neighbours may not match the filter, so it gives way: this picks the tables itself.
+        if (_diagram.Filter != null) txtFilter.Text = "";
         var keep = _diagram.Schema.RelationshipsOf(selected).Where(r => _diagram.ShowLikely || !r.Inferred)
             .SelectMany(r => new[] { r.FromTable, r.ToTable }).Append(selected).ToHashSet(StringComparer.OrdinalIgnoreCase);
         SetHidden(t => !keep.Contains(t.FullName));
@@ -570,14 +632,18 @@ public partial class MainWindow : Window
         });
 
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(0, 0, 0, 8) };
-        var fks = s.ForeignKeyColumns(table.FullName, _diagram.ShowLikely);
-        var declared = s.ForeignKeyColumns(table.FullName, includeInferred: false);
+        var marks = _diagram.KeyMarks(table);
         for (var i = 0; i < table.Columns.Count; i++)
         {
             var c = table.Columns[i];
             grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-            var mark = (c.PrimaryKey ? "PK " : "") + (fks.Contains(c.Name) ? "FK" : "");
-            AddCell(grid, i, 0, mark.Trim(), 11, c.PrimaryKey ? Look.Value : declared.Contains(c.Name) ? Look.Link : new ImmutableSolidColorBrush(Color.Parse(_settings.ImpliedColour)), FontWeight.Bold);
+            var mark = marks.TryGetValue(c.Name, out var m) ? m : ("", KeyKind.Primary);
+            AddCell(grid, i, 0, mark.Item1, 11, mark.Item2 switch
+            {
+                KeyKind.Primary => Look.Value,
+                KeyKind.Foreign => Look.Link,
+                _ => new ImmutableSolidColorBrush(Color.Parse(_settings.ImpliedColour))
+            }, FontWeight.Bold);
             AddCell(grid, i, 1, c.Name, 13, null, c.PrimaryKey ? FontWeight.SemiBold : FontWeight.Normal);
             AddCell(grid, i, 2, c.Type + (c.Nullable ? " null" : ""), 11, Look.Dim, FontWeight.Normal);
         }
@@ -643,7 +709,7 @@ public partial class MainWindow : Window
     }
 
     private async void Legend_Click(object? sender, RoutedEventArgs e) => await Dialogs.MessageAsync(this, "Reading the diagram", """
-        Each box is a table (grey header: a view). PK marks primary key columns, FK foreign key columns, PF both. Bold names are primary keys; italic names may be empty (NULL).
+        Each box is a table (grey header: a view). PK marks primary key columns, FK foreign key columns, PF both; UK marks a unique key another table refers to, and IK (in the implied colour) a column an implied relationship refers to that the database doesn't declare a key. Keys Only lists every marked column, so both ends of each line show. Bold names are primary keys; italic names may be empty (NULL).
 
         Lines join a foreign key's row (the child, the "many" side) to the row it refers to (the parent):
           • A crow's foot at the child: many child rows per parent. A single bar instead: one-to-one.
@@ -666,6 +732,5 @@ public partial class MainWindow : Window
         It reads structure only (tables, columns, keys), never rows, and writes files only inside the working folder.
         """);
 
-    private async void About_Click(object? sender, RoutedEventArgs e) => await Dialogs.MessageAsync(this, "About AVAERD",
-        $"AVAERD {typeof(MainWindow).Assembly.GetName().Version?.ToString(3)}\n\nLive entity-relationship diagrams of SQL Server, PostgreSQL and SQLite databases, in C# on .NET 10 and Avalonia.\n\nhttps://github.com/Harlock123/AVAERD\nMIT License, © 2026 Lonnie Watson");
+    private async void About_Click(object? sender, RoutedEventArgs e) => await new AboutWindow(_settings.ImpliedColour).ShowDialog(this);
 }

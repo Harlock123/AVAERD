@@ -101,7 +101,7 @@ function TableOf(headers, rows, widths) {
   });
   body.push(new Table({
     width: { size: total, type: WidthType.DXA }, columnWidths: widths,
-    rows: [new TableRow({ tableHeader: true, children: headers.map((h, i) => cell(h, i, true)) }), ...rows.map((r) => new TableRow({ children: r.map((c, i) => cell(c, i, false)) }))],
+    rows: [new TableRow({ tableHeader: true, children: headers.map((h, i) => cell(h, i, true)) }), ...rows.map((r) => new TableRow({ cantSplit: true, children: r.map((c, i) => cell(c, i, false)) }))],
   }));
   body.push(new Paragraph({ spacing: { after: 120 }, children: [] }));
 }
@@ -208,6 +208,8 @@ TableOf(["Mark", "Meaning"], [
   ["**PK**", "The column is in the primary key. Its name is bold."],
   ["**FK**", "The column is in a foreign key: it refers to another table."],
   ["**PF**", "Both: a primary key column that is also a foreign key (a one-to-one table, or part of a composite key)."],
+  ["**UK**", "A unique key (not the primary key) that another table refers to."],
+  ["**IK**", "In the implied colour: a column an implied relationship refers to that the database doesn't declare a key, such as `tblMemberMain.ID` in a database without primary keys. It shows only while implied relationships are shown."],
   ["*italic name*", "The column may be empty (NULL)."],
   ["Grey text on the right", "The column's type, as the database names it. View › Show Column Types hides them."],
 ], [2200, 7160]);
@@ -241,16 +243,24 @@ TableOf(["To", "Do this"], [
   ["Lay it out again", "View › Arrange Automatically (Ctrl+L)."],
 ], [2600, 6760]);
 H2("Finding, showing and hiding tables");
-P("Type in the filter box at the top of the table list (Edit › Find a Table, Ctrl+F, puts the cursor there) to list only the tables whose names, or whose columns' names, contain what you type. Clicking a listed table chooses it and brings it into view.");
-Img("tables-filter.png", "Tables with \"customer\" in a table or column name.", 2.2);
-P("Untick a table's checkbox to hide it from the diagram, and tick it to show it again. **Hide All** and **Show All** do every table at once. Hidden tables are left out of exports too, so this is also how you draw part of a schema.");
+P("Type in the filter box at the top of the table list (Edit › Find a Table, Ctrl+F, puts the cursor there) to list only the tables that match. Case doesn't matter. Clicking a listed table chooses it and brings it into view.");
+P("The filter limits the diagram as well as the list. While it has text, only the listed tables that are ticked are drawn, and the view zooms to fit them. **Arrange Automatically** lays out just those, exports include just those, and **Show All** and **Hide All** change just those. To diagram one corner of a big database, filter it, tick the tables you want and press Ctrl+L. Clearing the filter brings every ticked table back where it was. The filter isn't saved with the diagram, and **Only Neighbours** clears it, because a table's neighbours may not match it.");
+TableOf(["Type", "To list"], [
+  ["member", "Tables with \"member\" anywhere in their name, such as MEMBER, tblMemberMain and tblMemberAddress."],
+  ["order*, tbl*main, member_??", "Tables whose whole name fits the pattern: * stands for any run of characters and ? for exactly one."],
+  ["dbo.tbl*", "With a dot in it, the filter matches the name with its schema in front."],
+  ["col:memberid, col:*_id", "Tables that have a column matching what follows col:, the same way."],
+], [2600, 6760]);
+Img("tables-filter.png", "The tables whose names start with \"order\": the diagram shows only these.", 2.2);
+Img("filter-arranged-crop.png", "Filtered with col:customer_id, then Arrange Automatically (Ctrl+L): only the listed tables are laid out.");
+P("Untick a table's checkbox to hide it from the diagram, and tick it to show it again. **Hide All** and **Show All** do every table at once (every listed table, while the filter has text). Hidden tables are left out of exports too, so this is also how you draw part of a schema.");
 P("**Only Neighbours** keeps the chosen table and the tables it joins to, hides the rest, and lays them out again: the quickest way to look at one corner of a big schema.");
 Img("neighbours.png", "Only Neighbours with orders chosen: seven tables of nineteen.");
 H2("How much of each table to show");
 P("The View menu has three levels of detail. Changing the level lays the diagram out again, since the boxes change size.");
 TableOf(["Level", "Shows"], [
   ["All Columns", "Every column (the default)."],
-  ["Keys Only", "Only primary and foreign key columns: the shape of a schema without the detail."],
+  ["Keys Only", "Only the key columns (every marked column): the shape of a schema without the detail. Both ends of every line are listed, including a column an implied relationship points at."],
   ["Table Names Only", "Just the names: the most tables on one screen."],
 ], [2600, 6760]);
 Img("keys-only.png", "Keys Only.");
@@ -272,6 +282,13 @@ H2("Showing them");
 P("**View › Show Implied Relationships (not declared)** (Ctrl+I) switches them on and off. They are drawn as dashed lines in a colour of their own, and their columns' FK marks take the same colour. They keep their colour when their table is chosen, so they are never mistaken for declared keys. In the details panel they are marked \"(implied, not declared)\".");
 Img("implied-close-canvas.png", "Implied relationships shown, with MEMBER chosen.");
 Img("implied-details.png", "MEMBER's details: every relationship is implied.", 2.6);
+P("In **Keys Only**, both ends of every implied relationship stay in their boxes. A column an implied relationship points at that the database doesn't declare a key is marked **IK** (implied key) in the implied colour, in the diagram and in the details panel.");
+Img("implied-keys-only-crop.png", "Keys Only on legacy.db: PROVIDER declares no key, so ProviderID is marked IK.");
+H2("Reviewing them");
+P("Once they are shown you have a choice. Take what AVAERD found and carry on, or check each one with **View › Review Implied Relationships…** (Ctrl+Shift+I), which is there only while implied relationships are shown.");
+P("The review lists every implied relationship with its columns' types and whether it points at a declared key. Each is ticked to start with. Untick the ones that are wrong and click **Keep Ticked**. The filter box narrows a long list, and **Tick All** and **Untick All** act on the relationships listed.");
+Img("review-implied.png", "Reviewing: NOTE.member_id is unticked, so it will be turned down.", 5.2);
+P("A turned-down relationship is left out everywhere: the diagram, the details panel, Keys Only, Only Neighbours, exports, join paths and the key script. The review still lists it, unticked, so you can tick it again later. The choice is saved with the diagram and survives **Refresh Schema**, which finds the relationship again and leaves it out again. Ctrl+Z undoes a review.");
 H2("Choosing their colour");
 P("**View › Implied Relationship Colour** offers green (the default), purple, magenta, blue and red, all distinct from declared lines and from the orange of a chosen table. The choice is remembered between runs.");
 Img("implied-purple.png", "Implied relationships in purple.");
@@ -296,14 +313,27 @@ Bullets([
   "**Tables without a primary key**: the key is taken to be a one-column unique key, or else a column called `ID` or named after the table (`PROVIDER.ProviderID`).",
 ]);
 P("Names that only might be keys (all lower-case `memberid`, or `MEMBERNO`) count only when a table has exactly that name, so columns such as `paid` and `valid` are never taken for keys.");
+H2("Scripting real keys from them");
+P("Implied relationships you keep can become real foreign keys. **Database › Script Real Keys from Implied…** writes the ALTER TABLE statements that declare them, for the database you are connected to. The command is there while implied relationships are shown and at least one is kept.");
+Img("script-keys.png", "The key script for SQL Server, with its notes under it.", 6.2);
+P("The script is coloured by SyntaxColorizer. Under it, **Notes** lists what needs reading before you run it: warnings first, then notes, each with its line. Click a note to go to its line. You can edit the script in the window before you save it.");
+TableOf(["Note", "What it means"], [
+  ["isn't declared a key, so it gets a unique key to point at", "A foreign key must point at a primary or unique key. AVAERD also accepts a column called ID or named after its table, so the script adds a unique key first. That fails if the column holds the same value twice."],
+  ["is int but … is bigint", "The two columns' types differ. SQL Server needs them to match exactly; change one or leave that key out."],
+  ["Existing rows aren't checked", "The default. Each key is added WITH NOCHECK (SQL Server) or NOT VALID (PostgreSQL): rows already there that break it stay, but new and changed rows are checked. Check the data, then trust the key (WITH CHECK CHECK CONSTRAINT, or VALIDATE CONSTRAINT)."],
+  ["Checks every existing row", "With **Check existing rows** ticked. The statement fails if any row refers to a parent that isn't there."],
+], [3400, 5960]);
+P("**Wrap in a transaction** (on by default) puts the script in one transaction, so all the keys go in or none do. **Copy** puts the script on the clipboard, and **Save…** writes it to a `.sql` file.");
+P("SQLite can't add a foreign key to a table that already exists, so for SQLite the script lists, table by table, the FOREIGN KEY clause to make each table again with, and how to do it.");
+Note("AVAERD never runs the script: it reads catalogues only. Run it yourself, on a copy first, after checking the data.");
 H2("Where else they appear");
 Bullets([
   "**Find a Join Path** can use them (chapter 8).",
   "**Keys Only** keeps their columns, and **Only Neighbours** follows them, while they are shown.",
   "Exports draw them as dashed lines (SVG, PNG and Mermaid) and mark them \"(implied)\" (Markdown).",
-  "A saved diagram remembers whether they were shown.",
+  "A saved diagram remembers whether they were shown, and which were turned down.",
 ]);
-Note("Implied relationships are a good guess, not a fact. Before relying on one, check the data: for example, that every `CLAIM.MEMBERID` has a matching `MEMBER.ID`.");
+Note("Implied relationships are a good guess, not a fact. Before relying on one, check the data: for example, that every `CLAIM.MEMBERID` has a matching `MEMBER.ID`. Turn down the wrong ones in the review.");
 
 H1("Finding a join path");
 P("**Database › Find a Join Path…** (Ctrl+J) answers \"how do I get from this table to that one?\". Choose the two tables (the chosen table is filled in for you); AVAERD finds the shortest chain of relationships between them, in either direction, and writes the joins as SQL.");
@@ -432,13 +462,15 @@ TableOf(["Menu", "Item", "Shortcut", "What it does"], [
   ["View", "All Columns / Keys Only / Table Names Only", "", "The level of detail."],
   ["View", "Show Column Types", "", "Types on or off."],
   ["View", "Show Implied Relationships", "Ctrl+I", "Implied relationships on or off (chapter 7)."],
+  ["View", "Review Implied Relationships…", "Ctrl+Shift+I", "Keep or turn down each implied relationship (chapter 7)."],
   ["View", "Implied Relationship Colour", "", "Green, purple, magenta, blue or red."],
   ["View", "Theme", "", "System or one of sixteen palettes (chapter 11)."],
   ["Database", "Refresh Schema", "F5", "Read the database again, keeping the layout."],
   ["Database", "Find a Join Path…", "Ctrl+J", "Joins between two tables, as SQL (chapter 8)."],
+  ["Database", "Script Real Keys from Implied…", "", "The kept implied relationships as foreign keys, to save as .sql (chapter 7)."],
   ["Help", "Reading the Diagram", "", "What the boxes, marks and lines mean."],
   ["Help", "AI Agents (MCP)", "", "How to connect an AI agent."],
-  ["Help", "About AVAERD", "", "The version, the source and the licence."],
+  ["Help", "About AVAERD", "", "A live picture of what AVAERD draws, the version, links to the source and this guide, and the licence."],
 ], [1000, 2900, 2200, 3260]);
 H2("With the mouse");
 TableOf(["Action", "Result"], [
@@ -448,7 +480,7 @@ TableOf(["Action", "Result"], [
   ["Mouse wheel", "Zoom about the pointer."],
   ["Click a relationship in the details panel", "Go to the table at its other end."],
 ], [3000, 6360]);
-Img("about.png", "Help › About AVAERD.", 3.4);
+Img("about.png", "Help › About AVAERD: the diagram at the top is drawn live, in the current theme.", 5.2);
 
 H1("The command line");
 TableOf(["Command", "What it does"], [
@@ -465,11 +497,11 @@ P("The database declares no foreign keys. Press Ctrl+I to show the relationships
 H3("A relationship I expected isn't implied.");
 P("Check that the column's type fits the key's (a text `MEMBERID` won't match a whole-number `MEMBER.ID`), that only one table fits its name, and that the name has a key ending. If two tables fit equally well, AVAERD leaves it out rather than guess.");
 H3("An implied relationship is wrong.");
-P("Hide it with Ctrl+I while you work, or hide one of its tables. Implied relationships are guesses from names; Find a Join Path can be told not to use them.");
+P("Turn it down: View › Review Implied Relationships (Ctrl+Shift+I), untick it, and click Keep Ticked. It is left out of the diagram, exports, join paths and the key script, and the diagram remembers.");
 H3("Refresh asks for a password.");
 P("Passwords are never saved with a diagram, so refreshing a diagram that was opened from a file asks for it again.");
 H3("Can it change my database?");
-P("No. It runs catalogue queries only, never reads rows, and opens SQLite files read-only.");
+P("No. It runs catalogue queries only, never reads rows, and opens SQLite files read-only. Script Real Keys from Implied writes a script for you to run; AVAERD doesn't run it.");
 H3("Lines cross a table.");
 P("Press Ctrl+L to lay the diagram out again, or drag the table aside; lines are routed round the tables where they are.");
 H3("The theme doesn't follow my Linux desktop.");
@@ -480,7 +512,7 @@ P("Exports always use the white print look, so they read well in documents. The 
 H1("Licence and acknowledgements");
 P("AVAERD is open source under the MIT licence, by Lonnie Watson. The source is at **github.com/Harlock123/AVAERD**.");
 Bullets([
-  "Built with .NET 10 and Avalonia, with Microsoft.Data.SqlClient, Npgsql and Microsoft.Data.Sqlite for the databases, and the Model Context Protocol C# SDK for the MCP server.",
+  "Built with .NET 10 and Avalonia, with Microsoft.Data.SqlClient, Npgsql and Microsoft.Data.Sqlite for the databases, and the Model Context Protocol C# SDK for the MCP server, and SyntaxColorizer (on AvaloniaEdit) for the key script.",
   "Theme palettes are after Nord, Dracula, Solarized, Monokai, Gruvbox, One Dark, Tokyo Night and Catppuccin, whose authors publish them for anyone to use.",
   "Crow's-foot notation is Gordon Everest's.",
 ]);

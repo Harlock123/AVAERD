@@ -7,7 +7,7 @@
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -27,6 +27,7 @@
     <PackageReference Include="Npgsql" Version="10.0.3" />
     <!-- The MCP server (AVAERD with the mcp option): the official C# MCP SDK, over stdio. -->
     <PackageReference Include="ModelContextProtocol.Core" Version="2.3.0" />
+    <PackageReference Include="SyntaxColorizer" Version="1.2.0" />
   </ItemGroup>
 
   <ItemGroup>

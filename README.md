@@ -27,7 +27,8 @@ and offers Windows or SQL authentication; **Refresh** lists the databases on the
 
 ### Crow's-foot diagrams
 
-Each table is a box with its columns, types and keys (PK, FK, PF for both); nullable columns in italics, views in
+Each table is a box with its columns, types and keys (PK, FK, PF for both, UK for a unique key another table refers
+to, and IK, in the implied colour, for a column an implied relationship refers to that isn't declared a key); nullable columns in italics, views in
 grey, and a header colour per schema. Cardinality comes from the keys themselves: a crow's foot for many, a bar for
 one-to-one (the child's key is unique), two bars for exactly one parent, a circle and a bar when the key may be
 empty. *Help › Reading the Diagram* explains it in the window.
@@ -43,20 +44,41 @@ it; click a relationship to go there. Drag tables (they snap to a grid), pan, an
 |---|---|
 | ![orders chosen, its relationships lit up](docs/manual/images/selected-close-canvas.png) | ![The details panel](docs/manual/images/details.png) |
 
-Filter the table list by table or column name (Ctrl+F), show and hide tables, or keep only the chosen table's
-neighbours. Hidden tables are left out of exports too.
+Filter the tables (Ctrl+F), show and hide them, or keep only the chosen table's neighbours. While the filter has
+text, the diagram is just the listed tables that are ticked: *Arrange Automatically*, *Zoom to Fit* and exports use
+only those, and *Show All* and *Hide All* change only those. Clearing the filter brings the rest back where they
+were. Hidden tables are left out of exports too. The filter ignores case:
+
+| Type | Lists |
+|---|---|
+| `member` | tables with `member` anywhere in the name |
+| `order*`, `tbl*main`, `member_??` | tables whose whole name fits the pattern: `*` is any run of characters, `?` is one character |
+| `dbo.tbl*` | with a dot, the name includes its schema |
+| `col:memberid`, `col:*_id` | tables with a column that matches |
 
 | Filter | Only Neighbours |
 |---|---|
-| ![Tables with customer in a table or column name](docs/manual/images/tables-filter.png) | ![Only the neighbours of orders](docs/manual/images/neighbours.png) |
+| ![Tables whose names start with order](docs/manual/images/tables-filter.png) | ![Only the neighbours of orders](docs/manual/images/neighbours.png) |
+
+To diagram one corner of a big database, filter it and press Ctrl+L. Here `col:customer_id` keeps the tables with a
+customer_id column, and *Arrange Automatically* lays out just those:
+
+![The tables with a customer_id column, filtered and arranged](docs/manual/images/filter-arranged-crop.png)
 
 ### Three levels of detail
 
-All columns, keys only, or table names only (*View* menu), with or without column types.
+All columns, keys only, or table names only (*View* menu), with or without column types. Keys Only lists both ends
+of every line, so a parent column an implied relationship points at (`tblMemberMain.ID`) stays in its box.
 
 | Keys Only | Table Names Only |
 |---|---|
 | ![Keys only](docs/manual/images/keys-only.png) | ![Table names only](docs/manual/images/names-only.png) |
+
+With implied relationships shown, Keys Only keeps both ends of each dashed line. In `legacy.db`, PROVIDER declares
+no primary key, so `ProviderID`, which `CLAIM.ProviderID` is implied to refer to, is marked **IK** in the implied
+colour, in its box and in the details panel:
+
+![Keys Only on legacy.db: PROVIDER.ProviderID marked IK](docs/manual/images/implied-keys-only-crop.png)
 
 ### Automatic layout
 
@@ -84,6 +106,21 @@ may carry a `tbl` prefix, a plural or a qualifier such as Main, Master, Info or 
 qualified one, and `tblMemberAddress` isn't mistaken for the member table. A table that declares no primary key
 still has one if it has a one-column unique key or a column called `ID` or named after it. Ties are left out rather
 than guessed.
+
+Take what it finds, or review it: *View › Review Implied Relationships* (Ctrl+Shift+I) lists each one with its
+types, ticked; untick the wrong ones. Turned-down relationships are left out of the diagram, exports, join paths and
+scripts, saved with the diagram, and stay out after a refresh.
+
+*Database › Script Real Keys from Implied* turns the kept ones into `ALTER TABLE … ADD CONSTRAINT … FOREIGN KEY`
+statements for SQL Server (`WITH NOCHECK`) or PostgreSQL (`NOT VALID`), or *Check existing rows* to check them as
+they go in, in a transaction. Where a parent column isn't declared a key, a unique key is added first. The script is
+coloured by [SyntaxColorizer](https://github.com/Harlock123/SyntaxColorizer), with its linter's notes listed under it
+(click one to go to its line), and can be edited, copied or saved as `.sql`. For SQLite, which can't add a key to an
+existing table, it lists the clauses to rebuild each table with. AVAERD never runs it.
+
+| Review | Script Real Keys from Implied |
+|---|---|
+| ![Reviewing implied relationships, one unticked](docs/manual/images/review-implied.png) | ![The key script, coloured, with its notes](docs/manual/images/script-keys.png) |
 
 ### Join paths
 
@@ -123,6 +160,13 @@ erDiagram
     orders ||--o{ order_lines : "order_id"
     orders |o..o{ audit_log : "implied order_id"
 ```
+
+### About
+
+*Help › About AVAERD* draws a small claims database live, in the current theme, with declared keys solid and implied
+ones dashed, above what AVAERD does, its version, and links to the source and the user guide.
+
+![Help › About AVAERD](docs/manual/images/about.png)
 
 ## Getting it
 
@@ -204,9 +248,10 @@ AVAERD/
                 Inference (implied relationships), JoinPath, Db (connections)
   Diagram/      ErdDiagram (positions, hidden tables, options, .erd files), Metrics, AutoLayout,
                 Scene (shapes, crow's feet) and Router (lines), ErdCanvas and SceneRenderer (Avalonia)
-  Export/       SVG, Mermaid and Markdown
+  Export/       SVG, Mermaid, Markdown, and KeyScript (real keys from implied ones, and its linter)
   Mcp/          The MCP server and its tools
-  MainWindow, ConnectionStringDialog, Dialogs (message, question, join path)
+  MainWindow, ConnectionStringDialog, Dialogs (message, question, join path),
+  ImpliedDialogs (review implied relationships, the key script)
 samples/        shop.sql and legacy.sql (no declared keys), and the .db files they build
 docs/manual/    The user guide (.docx, .pdf), its builder and its pictures
 tests/          xUnit v3: the sample schema, layout, routing, exports, files, MCP, the window, both servers

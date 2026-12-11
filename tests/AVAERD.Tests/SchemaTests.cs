@@ -109,6 +109,53 @@ public class SchemaTests
         ], found);
     }
 
+    /// <summary>While the filter has text the diagram is only the listed tables: drawn, arranged, fitted and exported.</summary>
+    [Fact]
+    public void TheFilterLimitsWhatIsDrawnAndArranged()
+    {
+        var d = new ErdDiagram(Legacy()) { ShowLikely = true };
+        var before = new Dictionary<string, Pt>(d.Positions, StringComparer.OrdinalIgnoreCase);
+        d.Hidden.Add("main.MEMBER_PHONE");                                 // unticked, and listed
+
+        d.Filter = new TableFilter("member");
+        Assert.Equal(["MEMBER", "MEMBER_ADDRESS"], d.VisibleTables.Select(t => t.Name).Order(StringComparer.Ordinal));
+        Assert.All(d.VisibleRelationships, r => Assert.True(d.IsVisible(r.FromTable) && d.IsVisible(r.ToTable)));
+        Assert.Single(d.VisibleRelationships);                             // MEMBER_ADDRESS.MemberId → MEMBER.ID
+        Assert.DoesNotContain("CLAIM", MermaidExport.Write(d));
+
+        AutoLayout.Arrange(d);
+        foreach (var t in d.Schema.Tables.Where(t => !d.VisibleTables.Contains(t)))
+            Assert.Equal(before[t.FullName], d.Positions[t.FullName]);   // the rest stay where they were
+        var placed = d.VisibleTables.Select(d.BoxOf).ToList();
+        Assert.False(placed[0].Intersects(placed[1]));
+        Assert.True(d.Bounds.W < 1000);                                    // fitting frames the two, not the whole schema
+
+        d.Filter = null;                                                   // cleared: everything ticked comes back
+        Assert.Equal(9, d.VisibleTables.Count());
+        Assert.Contains("main.MEMBER_PHONE", d.Hidden);
+        Assert.DoesNotContain("filter", d.ToJson(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("", "CLAIM MEMBER MEMBER_ADDRESS MEMBER_PHONE NOTE PAYMENT PROVIDER tblGroupContact tblGroupMain tblPlan")]
+    [InlineData("member", "MEMBER MEMBER_ADDRESS MEMBER_PHONE")]       // names only: not every table with a MEMBERID
+    [InlineData("*member*", "MEMBER MEMBER_ADDRESS MEMBER_PHONE")]
+    [InlineData("member_*", "MEMBER_ADDRESS MEMBER_PHONE")]
+    [InlineData("tbl*main", "tblGroupMain")]
+    [InlineData("tblgroup????", "tblGroupMain")]
+    [InlineData("main", "tblGroupMain")]                               // the schema isn't part of the name...
+    [InlineData("main.tbl*", "tblGroupContact tblGroupMain tblPlan")]  // ...unless there's a dot
+    [InlineData("col:memberid", "CLAIM MEMBER_ADDRESS MEMBER_PHONE")]
+    [InlineData("col:member*", "CLAIM MEMBER_ADDRESS MEMBER_PHONE NOTE")]
+    [InlineData("COL: claimid", "CLAIM PAYMENT")]
+    [InlineData("nothing", "")]
+    public void FiltersTheTableList(string filter, string expected)
+    {
+        var f = new TableFilter(filter);
+        var found = Legacy().Tables.Where(f.Matches).Select(t => t.Name).Order(StringComparer.Ordinal);
+        Assert.Equal(expected, string.Join(" ", found));
+    }
+
     [Theory]
     [InlineData("tblMemberMain", "member", 1)]
     [InlineData("MembersMaster", "member", 1)]

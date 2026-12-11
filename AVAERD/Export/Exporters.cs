@@ -65,11 +65,13 @@ public static class MermaidExport
         {
             sb.Append($"    {Id(t)} {{\n");
             var fks = d.Schema.ForeignKeyColumns(t.FullName, d.ShowLikely);
+            var marks = d.KeyMarks(t);
             foreach (var c in t.Columns)
             {
                 var keys = new List<string>();
                 if (c.PrimaryKey) keys.Add("PK");
                 if (fks.Contains(c.Name)) keys.Add("FK");
+                if (marks.TryGetValue(c.Name, out var m) && m.Mark == "UK") keys.Add("UK");
                 var type = Word(c.Type.Length > 0 ? c.Type : "any");
                 sb.Append($"        {type} {Word(c.Name)}{(keys.Count > 0 ? " " + string.Join(", ", keys) : "")}{(c.Nullable ? "" : " \"not null\"")}\n");
             }

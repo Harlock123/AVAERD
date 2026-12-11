@@ -95,9 +95,17 @@ public sealed partial class RenderTests
             Click(w, "ShowTypes_Click");
 
             // Finding tables, and only the neighbours of one.
-            w.txtFilter.Text = "customer";
+            w.txtFilter.Text = "order*";
             Shot(w, dir, "filter");
+            // The filter limits the diagram too: Arrange lays out just the listed tables.
+            w.txtFilter.Text = "col:customer_id";
+            Settle();
+            var keep = w.canvas.Diagram!.Snapshot();
+            Click(w, "Arrange_Click");
+            Shot(w, dir, "filter-arranged");
+            w.canvas.Diagram.Restore(keep);
             w.txtFilter.Text = "";
+            Settle();
             w.canvas.Selected = "main.orders";
             Click(w, "OnlyNeighbours_Click");
             Shot(w, dir, "neighbours");
@@ -168,6 +176,29 @@ public sealed partial class RenderTests
             Click(w, "ImpliedColour_Click", purple);
             Shot(w, dir, "implied-purple");
             Click(w, "ImpliedColour_Click", w.mnuImpliedColour.Items.OfType<MenuItem>().First());
+
+            // Keys Only: both ends of every line, PROVIDER.ProviderID marked IK (an implied key).
+            Click(w, "Detail_Click", w.mnuKeysOnly);
+            w.canvas.Selected = "main.PROVIDER";
+            Shot(w, dir, "implied-keys-only");
+            Click(w, "Detail_Click", w.mnuAllColumns);
+
+            // Reviewing them: one turned down; then the kept ones scripted as real keys, for SQL Server.
+            Click(w, "ReviewImplied_Click");
+            Settle();
+            var review = (ReviewImpliedWindow)w.OwnedWindows.Last();
+            review.Rows.Single(x => x.R.FromTable == "main.NOTE").Box.IsChecked = false;
+            ShotDialog(w, dir, "review-implied");
+            w.canvas.Diagram!.Review(w.canvas.Diagram.ImpliedCandidates().Where(r => r.FromTable != "main.NOTE").Select(ErdDiagram.KeyOf));
+            // The same database as it would be on SQL Server, in dbo.
+            var json = System.Text.Json.JsonSerializer.Serialize(w.canvas.Diagram.Schema);
+            var server = System.Text.Json.JsonSerializer.Deserialize<Schema>(json)!;
+            server.Engine = "SQL Server";
+            server.Source = "CLAIMSDB on sqlprod01";
+            foreach (var t in server.Tables) t.Schema = "dbo";
+            foreach (var r in server.Relationships) (r.FromTable, r.ToTable) = ("dbo." + r.FromTable[5..], "dbo." + r.ToTable[5..]);
+            _ = new KeyScriptWindow(server, server.Relationships.Where(r => r.Inferred).ToList(), "CLAIMSDB-implied-keys.sql").ShowDialog(w);
+            ShotDialog(w, dir, "script-keys");
 
             // A big schema: tall layers wrap into columns, lines detour along the gaps.
             var wide = Path.Combine(Directory.CreateTempSubdirectory("avaerd-wide-").FullName, "membership.erd");

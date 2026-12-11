@@ -45,11 +45,24 @@ public sealed partial class RenderTests
         Assert.Contains(texts, t => t != null && t.StartsWith("customer_id → customers.customer_id"));
         // Implied relationships start hidden; the menu's hot key (Ctrl+I) shows them, in the panel too.
         Assert.False(window.mnuShowLikely.IsChecked);
+        Assert.False(window.mnuReviewImplied.IsEnabled);               // reviewing and scripting wait for them
+        Assert.False(window.mnuScriptKeys.IsEnabled);
         Assert.DoesNotContain(texts, t => t != null && t.Contains("audit_log.order_id"));
         window.mnuShowLikely.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Avalonia.Controls.MenuItem.ClickEvent));
         Assert.True(window.mnuShowLikely.IsChecked);
+        Assert.True(window.mnuReviewImplied.IsEnabled);
+        Assert.True(window.mnuScriptKeys.IsEnabled);
         texts = details.GetLogicalDescendants().OfType<Avalonia.Controls.TextBlock>().Select(t => t.Text).ToList();
         Assert.Contains(texts, t => t != null && t.Contains("audit_log.order_id") && t.Contains("implied"));
+        // The filter box limits the diagram, not just the list; clearing it brings the rest back.
+        var all = window.canvas.Diagram!.VisibleTables.Count();
+        window.txtFilter.Text = "customer";
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Equal(["customer_profiles", "customers"], window.canvas.Diagram.VisibleTables.Select(t => t.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(2, window.lstTables.Items.Count);
+        window.txtFilter.Text = "";
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Equal(all, window.canvas.Diagram.VisibleTables.Count());
         // View › Theme: System first and chosen by default (dark, since the test machine doesn't say), then every
         // palette; a choice recolours the window and the diagram, and is remembered.
         var themes = ((IEnumerable<object>)window.ThemeMenu.ItemsSource!).OfType<Avalonia.Controls.MenuItem>().ToList();
