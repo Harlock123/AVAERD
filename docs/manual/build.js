@@ -226,6 +226,17 @@ TableOf(["At the end", "Means"], [
 P("Lines are square-cornered and routed through the gaps between tables; where the plain route would cross a box, the line goes round along the space between rows instead.");
 P("**Help › Reading the Diagram** shows a summary of this chapter in the window.");
 Img("legend.png", "Help › Reading the Diagram.", 3.4);
+H2("What a line joins");
+P("Rest the pointer on a line, declared or implied, and it lights up; a moment later a tip says what it joins:");
+TableOf(["The tip shows", "For example"], [
+  ["The two tables, child first", "MEMBER_ADDRESS → MEMBER"],
+  ["Each child column and the parent column it refers to, one line per column of a composite key", "MEMBER_ADDRESS.MemberId → MEMBER.ID"],
+  ["Whether the database declares it (with the key's name) or it is implied, in the implied colour", "Implied: not declared in the database, matched from column names"],
+  ["Its cardinality, and whether the child's key may be empty", "Many-to-one: each MEMBER row can have many MEMBER_ADDRESS rows; MemberId is required"],
+  ["For an implied relationship, a warning when the two columns' types differ", "Types differ: varchar(10) vs int"],
+], [4200, 5160]);
+Img("link-tip-canvas.png", "The pointer on the implied line from MEMBER_ADDRESS.MemberId to MEMBER.ID.", 5.6);
+P("Where several lines share a gap, point at the part of the line nearest its child table, where it runs alone. An SVG export carries the same text as each line's title, so a web browser shows it when the pointer rests on the line.");
 
 H1("Exploring a schema");
 H2("Choosing a table");
@@ -357,7 +368,7 @@ Bullets([
 H1("Exporting");
 P("**File › Export** writes the diagram in four forms. Only the tables currently shown are exported, so hide tables first (or use Only Neighbours) to export part of a schema.");
 TableOf(["Export", "What you get", "Good for"], [
-  ["SVG Image…", "A vector drawing, exactly as on screen, in the white print look.", "Documents and web pages; scales to any size."],
+  ["SVG Image…", "A vector drawing, exactly as on screen, in the white print look; each line's title says what it joins.", "Documents and web pages; scales to any size."],
   ["PNG Image…", "A picture at twice the screen's resolution, in the print look.", "Slides, e-mail, tickets."],
   ["Mermaid Diagram…", "A Mermaid `erDiagram` text file (`.mmd`).", "GitHub, GitLab, Azure DevOps and many wikis draw it from the text."],
   ["Markdown Data Dictionary…", "A `.md` file: every table's columns, types, nullability, keys and references.", "Documentation that lives with the code."],
@@ -478,6 +489,7 @@ TableOf(["Action", "Result"], [
   ["Drag a table", "Move it (snaps to a 10-unit grid)."],
   ["Drag the background", "Pan."],
   ["Mouse wheel", "Zoom about the pointer."],
+  ["Rest the pointer on a line", "Light it up and show a tip: the tables and columns it joins, declared or implied, and its cardinality."],
   ["Click a relationship in the details panel", "Go to the table at its other end."],
 ], [3000, 6360]);
 Img("about.png", "Help › About AVAERD: the diagram at the top is drawn live, in the current theme.", 5.2);

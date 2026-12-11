@@ -23,6 +23,7 @@ if [[ "${1:-}" != "--no-shots" ]]; then
   magick "$images/implied-on.png" -crop 320x260+1280+30 +repage "$images/implied-details.png"
   magick "$images/filter-arranged.png" -crop 1260x670+0+30 +repage "$images/filter-arranged-crop.png"
   magick "$images/implied-keys-only.png" -crop 1336x700+264+30 +repage "$images/implied-keys-only-crop.png"
+  magick "$images/link-tip.png" -crop 700x330+576+390 +repage "$images/link-tip-canvas.png"
   # review-implied.png, script-keys.png and about.png are the dialogs themselves.
 fi
 

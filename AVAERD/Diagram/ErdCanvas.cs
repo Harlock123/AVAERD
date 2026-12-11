@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using AVAERD.Model;
 
 namespace AVAERD.Diagram;
@@ -84,7 +85,8 @@ public static class SceneRenderer
 
 /// <summary>
 /// The diagram, interactive: drag a table to move it, drag the background (or with the middle button) to pan,
-/// the wheel to zoom about the pointer. Clicking a table selects it and lights up its relationships.
+/// the wheel to zoom about the pointer. Clicking a table selects it and lights up its relationships. Resting the
+/// pointer on a relationship's line lights it up and, after a moment, shows a tip saying which columns it joins.
 /// </summary>
 public sealed class ErdCanvas : Control
 {
@@ -104,6 +106,13 @@ public sealed class ErdCanvas : Control
     // Fitted to the view and not zoomed or panned since: keep fitting as the view changes size.
     private bool _fitted;
 
+    // The relationship line under the pointer, and the wait before its tip shows.
+    private Relationship? _hover;
+    private readonly DispatcherTimer _tipTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
+
+    /// <summary>How near the pointer must be to a line, in screen pixels, to be on it.</summary>
+    private const double LinkReach = 5;
+
     /// <summary>The selected table changed (null: none).</summary>
     public event Action<string?>? SelectionChanged;
 
@@ -120,7 +129,13 @@ public sealed class ErdCanvas : Control
     {
         ClipToBounds = true;
         Focusable = true;
+        _tipTimer.Tick += (_, _) => ShowTip();
+        ToolTip.SetPlacement(this, PlacementMode.Pointer);
+        ToolTip.SetShowDelay(this, 0);
     }
+
+    /// <summary>The relationship whose line is under the pointer, or null.</summary>
+    public Relationship? Hovered => _hover;
 
     public ErdDiagram? Diagram
     {
@@ -129,6 +144,8 @@ public sealed class ErdCanvas : Control
         {
             _diagram = value;
             _selected = null;
+            _hover = null;
+            HideTip();
             Invalidate();
         }
     }
@@ -178,7 +195,7 @@ public sealed class ErdCanvas : Control
         ctx.FillRectangle(new ImmutableSolidColorBrush(Color.Parse(_colours.Canvas)), new Rect(Bounds.Size));
         if (_diagram == null) return;
         DrawGrid(ctx);
-        _scene ??= Scene.Build(_diagram, _selected, _colours);
+        _scene ??= Scene.Build(_diagram, _selected, _colours, _hover);
         var view = new Rect(-_offset.X / _zoom, -_offset.Y / _zoom, Bounds.Width / _zoom, Bounds.Height / _zoom);
         using (ctx.PushTransform(Matrix.CreateScale(_zoom, _zoom) * Matrix.CreateTranslation(_offset.X, _offset.Y)))
             SceneRenderer.Draw(ctx, _scene, view);
@@ -193,12 +210,16 @@ public sealed class ErdCanvas : Control
         for (var y = _offset.Y % step; y < Bounds.Height; y += step) ctx.DrawLine(pen, new Point(0, y), new Point(Bounds.Width, y));
     }
 
+    /// <summary>Where a diagram point is in the view.</summary>
+    internal Point ToView(Pt p) => new(p.X * _zoom + _offset.X, p.Y * _zoom + _offset.Y);
+
     private Point ToDiagram(Point p) => new((p.X - _offset.X) / _zoom, (p.Y - _offset.Y) / _zoom);
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
         Focus();
+        HideTip();
         if (_diagram == null) return;
         var point = e.GetCurrentPoint(this);
         _dragStart = point.Position;
@@ -223,7 +244,12 @@ public sealed class ErdCanvas : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (_drag == Drag.None || _diagram == null) return;
+        if (_diagram == null) return;
+        if (_drag == Drag.None)
+        {
+            HoverAt(e.GetPosition(this));
+            return;
+        }
         var delta = e.GetPosition(this) - _dragStart;
         if (!_moved && Math.Abs(delta.X) + Math.Abs(delta.Y) < 3) return;
         if (!_moved && _drag == Drag.Table) Editing?.Invoke();
@@ -251,6 +277,63 @@ public sealed class ErdCanvas : Control
         if (_drag == Drag.Table && _moved) Edited?.Invoke();
         _drag = Drag.None;
         e.Pointer.Capture(null);
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        SetHover(null);
+    }
+
+    /// <summary>Finds the line under a point in the view, lights it up and starts the wait for its tip.</summary>
+    public void HoverAt(Point screen)
+    {
+        if (_diagram == null) return;
+        _scene ??= Scene.Build(_diagram, _selected, _colours, _hover);
+        var at = ToDiagram(screen);
+        SetHover(_scene.LinkAt(at.X, at.Y, LinkReach / _zoom));
+    }
+
+    private void SetHover(Relationship? r)
+    {
+        if (ReferenceEquals(r, _hover)) return;
+        _hover = r;
+        HideTip();
+        Cursor = r != null ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
+        if (r != null) _tipTimer.Start();
+        Invalidate();
+    }
+
+    /// <summary>Shows the hovered line's tip now (after the wait, or straight away from tests).</summary>
+    public void ShowTip()
+    {
+        _tipTimer.Stop();
+        if (_hover == null || _diagram == null) return;
+        ToolTip.SetTip(this, TipContent(LinkTip.For(_diagram.Schema, _hover), _hover.Inferred ? _diagram.ImpliedColour : null));
+        ToolTip.SetIsOpen(this, true);
+    }
+
+    private void HideTip()
+    {
+        _tipTimer.Stop();
+        ToolTip.SetIsOpen(this, false);
+        ToolTip.SetTip(this, null);
+    }
+
+    // TextBlocks, not string content: names may hold "_".
+    private static Control TipContent(LinkTip tip, string? impliedColour)
+    {
+        var panel = new StackPanel { Spacing = 2, MaxWidth = 560 };
+        panel.Children.Add(new TextBlock { Text = tip.Heading, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 0, 0, 2) });
+        foreach (var c in tip.Columns)
+            panel.Children.Add(new TextBlock { Text = c, FontFamily = new FontFamily(Metrics.FontFamily), Margin = new Thickness(8, 0, 0, 0) });
+        var kind = new TextBlock { Text = tip.Kind, FontStyle = FontStyle.Italic, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+        if (impliedColour != null) kind.Foreground = new ImmutableSolidColorBrush(Color.Parse(impliedColour));
+        panel.Children.Add(kind);
+        panel.Children.Add(new TextBlock { Text = tip.Cardinality, TextWrapping = TextWrapping.Wrap, Opacity = 0.8 });
+        if (tip.Warning != null)
+            panel.Children.Add(new TextBlock { Text = "⚠ " + tip.Warning, TextWrapping = TextWrapping.Wrap, Foreground = new ImmutableSolidColorBrush(Color.Parse("#e67700")) });
+        return panel;
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)

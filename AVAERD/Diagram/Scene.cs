@@ -15,7 +15,11 @@ public sealed record LinePrim(IReadOnlyList<Pt> Points, string Stroke, double Wi
 public sealed record CirclePrim(Pt Center, double R, string Stroke, string Fill, double Width = 1.4) : Prim;
 
 /// <summary>The shapes of one table or one relationship, with their bounds for culling and hit-testing.</summary>
-public sealed record SceneGroup(string Key, Box Bounds, IReadOnlyList<Prim> Prims);
+public sealed record SceneGroup(string Key, Box Bounds, IReadOnlyList<Prim> Prims)
+{
+    /// <summary>What the group is, in words (a relationship's <see cref="LinkTip"/>); the SVG export's &lt;title&gt;.</summary>
+    public string? Title { get; init; }
+}
 
 /// <summary>
 /// The diagram as shapes: one group per relationship (drawn first, under the boxes), then one per table. The
@@ -26,6 +30,9 @@ public sealed class Scene
     public List<SceneGroup> Groups { get; } = [];
     public Box Bounds { get; private set; }
 
+    /// <summary>Each relationship line's path, for finding the line under the pointer.</summary>
+    public List<(Relationship Rel, IReadOnlyList<Pt> Path)> Links { get; } = [];
+
     public const string Paper = "#ffffff";
     /// <summary>Implied relationships (not declared, found from column names) and their FK marks.</summary>
     public const string LikelyLine = "#0b9e75";
@@ -34,7 +41,8 @@ public sealed class Scene
     private static readonly string[] SchemaColours = ["#2f6db5", "#2b8a3e", "#7048e8", "#c2255c", "#0c8599", "#e67700", "#5c7cfa", "#862e9c"];
 
     /// <summary>The shapes for a diagram, in <paramref name="colours"/> (the print look if not given).</summary>
-    public static Scene Build(ErdDiagram d, string? selected = null, DiagramColours? colours = null)
+    /// <remarks><paramref name="hover"/> is the line under the pointer, drawn lit up like a selected table's.</remarks>
+    public static Scene Build(ErdDiagram d, string? selected = null, DiagramColours? colours = null, Relationship? hover = null)
     {
         var k = colours ?? DiagramColours.Print;
         var scene = new Scene();
@@ -47,13 +55,17 @@ public sealed class Scene
         var routes = Router.Route(d);
         foreach (var (r, path) in routes)
         {
-            var hot = selected != null && (cmp.Equals(r.FromTable, selected) || cmp.Equals(r.ToTable, selected));
+            var hot = ReferenceEquals(r, hover) || selected != null && (cmp.Equals(r.FromTable, selected) || cmp.Equals(r.ToTable, selected));
             // Implied lines keep their own colour when lit up, so they still stand apart from declared ones.
             var colour = r.Inferred ? d.ImpliedColour : hot ? k.Selected : k.Line;
             var width = hot ? (r.Inferred ? 2.6 : 2.2) : r.Inferred ? 1.8 : 1.4;
             var prims = new List<Prim> { new LinePrim(path, colour, width, r.Inferred) };
             prims.AddRange(Ends(path, d.Schema.IsOneToOne(r), d.Schema.IsOptional(r), colour, width, k.Paper));
-            scene.Groups.Add(new SceneGroup("rel:" + r.Name + ":" + r.FromTable, Box.Union(path.Select(p => new Box(p.X, p.Y, 0, 0))).Inflate(12), prims));
+            scene.Groups.Add(new SceneGroup("rel:" + r.Name + ":" + r.FromTable, Box.Union(path.Select(p => new Box(p.X, p.Y, 0, 0))).Inflate(12), prims)
+            {
+                Title = LinkTip.For(d.Schema, r).ToString()
+            });
+            scene.Links.Add((r, path));
         }
 
         foreach (var t in d.VisibleTables)
@@ -91,6 +103,37 @@ public sealed class Scene
 
         scene.Bounds = Box.Union(scene.Groups.Select(g => g.Bounds));
         return scene;
+    }
+
+    /// <summary>
+    /// The relationship whose line passes within <paramref name="tolerance"/> of a point (the nearest), or null.
+    /// Lines under a table's box don't count: the box is drawn over them.
+    /// </summary>
+    public Relationship? LinkAt(double x, double y, double tolerance)
+    {
+        if (Groups.Any(g => g.Key.StartsWith("table:", StringComparison.Ordinal) && g.Bounds.Inflate(-4).Contains(x, y))) return null;
+        Relationship? best = null;
+        var nearest = tolerance;
+        foreach (var (rel, path) in Links)
+            for (var i = 0; i + 1 < path.Count; i++)
+            {
+                var d = Distance(x, y, path[i], path[i + 1]);
+                if (d <= nearest)
+                {
+                    nearest = d;
+                    best = rel;
+                }
+            }
+        return best;
+    }
+
+    private static double Distance(double x, double y, Pt a, Pt b)
+    {
+        var (dx, dy) = (b.X - a.X, b.Y - a.Y);
+        var len2 = dx * dx + dy * dy;
+        var t = len2 < 1e-9 ? 0 : Math.Clamp(((x - a.X) * dx + (y - a.Y) * dy) / len2, 0, 1);
+        var (px, py) = (a.X + t * dx - x, a.Y + t * dy - y);
+        return Math.Sqrt(px * px + py * py);
     }
 
     /// <summary>

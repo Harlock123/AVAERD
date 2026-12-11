@@ -171,6 +171,16 @@ public sealed partial class RenderTests
             w.canvas.ResetZoom();
             w.canvas.CenterOn("main.MEMBER");
             Shot(w, dir, "implied-close");
+            // Resting the pointer on a line: lit up, with a tip saying which columns it joins.
+            var tipped = Scene.Build(w.canvas.Diagram!).Links.First(l => l.Rel.Inferred && l.Rel.FromTable == "main.MEMBER_ADDRESS");
+            // On the line's first leg, out from MEMBER_ADDRESS.MemberId: further on it shares a gap with others.
+            var onLine = w.canvas.ToView(new Pt((tipped.Path[0].X + tipped.Path[1].X) / 2, tipped.Path[0].Y));
+            w.MouseMove(w.canvas.TranslatePoint(onLine, w)!.Value);
+            Settle();
+            Assert.Same(tipped.Rel, w.canvas.Hovered);
+            w.canvas.ShowTip();
+            Shot(w, dir, "link-tip");
+            w.MouseMove(new Avalonia.Point(5, 5));
             w.canvas.ZoomToFit();
             var purple = w.mnuImpliedColour.Items.OfType<MenuItem>().First(m => Equals(m.Tag, "#7c3aed"));
             Click(w, "ImpliedColour_Click", purple);

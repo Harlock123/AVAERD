@@ -40,6 +40,13 @@ empty. *Help › Reading the Diagram* explains it in the window.
 Click a table to light up its relationships and see its columns, unique keys, what it refers to and what refers to
 it; click a relationship to go there. Drag tables (they snap to a grid), pan, and zoom about the pointer.
 
+Rest the pointer on a line, declared or implied, and it lights up and a tip says what it joins: the two tables,
+each child column paired with the parent column it refers to, whether the key is declared (with its name) or
+implied, its cardinality, and, for an implied one, whether the two columns' types differ. SVG exports carry the same
+text as each line's title, so a browser shows it on hover too.
+
+![Hovering over the line from MEMBER_ADDRESS to MEMBER](docs/manual/images/link-tip-canvas.png)
+
 | Choosing a table | Its details |
 |---|---|
 | ![orders chosen, its relationships lit up](docs/manual/images/selected-close-canvas.png) | ![The details panel](docs/manual/images/details.png) |

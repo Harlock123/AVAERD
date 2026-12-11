@@ -54,6 +54,18 @@ public sealed partial class RenderTests
         Assert.True(window.mnuScriptKeys.IsEnabled);
         texts = details.GetLogicalDescendants().OfType<Avalonia.Controls.TextBlock>().Select(t => t.Text).ToList();
         Assert.Contains(texts, t => t != null && t.Contains("audit_log.order_id") && t.Contains("implied"));
+        // Resting the pointer on a line lights it up and tips which columns it joins; leaving it closes the tip.
+        var (link, route) = Scene.Build(window.canvas.Diagram!).Links.Single(l => l.Rel.FromTable == "main.orders" && l.Rel.ToTable == "main.customers");
+        window.canvas.HoverAt(window.canvas.ToView(new Pt((route[0].X + route[1].X) / 2, route[0].Y)));
+        Assert.Same(link, window.canvas.Hovered);
+        window.canvas.ShowTip();
+        Assert.True(Avalonia.Controls.ToolTip.GetIsOpen(window.canvas));
+        var tipTexts = ((Avalonia.Controls.Panel)Avalonia.Controls.ToolTip.GetTip(window.canvas)!).Children.OfType<Avalonia.Controls.TextBlock>().Select(t => t.Text).ToList();
+        Assert.Equal("orders  →  customers", tipTexts[0]);
+        Assert.Contains("orders.customer_id  →  customers.customer_id", tipTexts);
+        window.canvas.HoverAt(new Point(1, 1));
+        Assert.Null(window.canvas.Hovered);
+        Assert.False(Avalonia.Controls.ToolTip.GetIsOpen(window.canvas));
         // The filter box limits the diagram, not just the list; clearing it brings the rest back.
         var all = window.canvas.Diagram!.VisibleTables.Count();
         window.txtFilter.Text = "customer";

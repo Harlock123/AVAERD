@@ -34,7 +34,8 @@ sqlite3 samples/shop.db < samples/shop.sql                 # rebuild the sample 
 - `Diagram/Diagram.cs`: `ErdDiagram` (schema + positions + hidden + options) and the `.erd` file format.
   `Metrics.cs`: every size; text is laid out by character count with a monospaced font so nothing needs measuring.
   `AutoLayout.cs`: layered layout per connected group, then packing. `Scene.cs`: `Scene.Build` turns a diagram into
-  primitive shapes, and `Router` makes the lines. `ErdCanvas.cs`: `SceneRenderer` (Avalonia drawing, PNG) and
+  primitive shapes, and `Router` makes the lines; `Scene.Links` keeps each line's path for `Scene.LinkAt`, the
+  hover hit test. `LinkTip.cs`: what a line joins, in words (the window's hover tip and the SVG's `<title>`). `ErdCanvas.cs`: `SceneRenderer` (Avalonia drawing, PNG) and
   the interactive `ErdCanvas`.
 - `Export/Exporters.cs`: SVG (from the same `Scene`), Mermaid, Markdown. `Export/KeyScript.cs`: the kept implied
   relationships as ALTER TABLE statements, and `KeyScriptLinter`, the notes shown under the script.

@@ -25,6 +25,7 @@ public static class SvgExport
         foreach (var g in scene.Groups)
         {
             sb.Append($"<g data-key=\"{Esc(g.Key)}\">");
+            if (g.Title != null) sb.Append($"<title>{Esc(g.Title)}</title>");
             foreach (var p in g.Prims) sb.Append(Prim(p));
             sb.Append("</g>\n");
         }
