@@ -259,6 +259,7 @@ claude mcp add avaerd -- /path/to/AVAERD --mcp        # Claude Code
 | `list_relationships` | Every relationship, or one table's, with cardinality and whether it's declared |
 | `find_join_path` | How two tables join, and the SQL |
 | `check_health` | The schema health report (AV001…AV008), as Markdown |
+| `compare_databases` | Every structural difference between two databases, as Markdown; optionally saved as `.md`, `.txt`, `.pdf` or `.docx` |
 | `get_mermaid` | A Mermaid diagram of some or all tables, to show inline |
 | `export_diagram` | Writes `.svg`, `.mmd`, `.md` or `.erd` for some or all tables |
 

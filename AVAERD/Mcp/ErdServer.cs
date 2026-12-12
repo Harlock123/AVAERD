@@ -128,13 +128,7 @@ public sealed class ErdTools(string root)
         [Description("The ADO.NET connection string, e.g. \"Server=localhost;Database=Shop;Integrated Security=True;TrustServerCertificate=True\", \"Host=localhost;Database=shop;Username=me;Password=…\" or \"Data Source=shop.db\".")] string connection_string,
         CancellationToken cancel = default)
     {
-        var e = Db.ParseEngine(engine);
-        var cs = connection_string;
-        if (e == DbEngine.Sqlite)
-        {
-            var file = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(cs).DataSource;
-            cs = Db.SqliteFile(InsideRoot(file, mustExist: true));
-        }
+        var (e, cs) = Connection(engine, connection_string);
         var schema = await Task.Run(() => SchemaReader.Read(e, cs), cancel).ConfigureAwait(false);
         _diagram = new ErdDiagram(schema);
         return Overview();
@@ -224,6 +218,39 @@ public sealed class ErdTools(string root)
     {
         var s = Open.Schema;
         return HealthCheck.Markdown(s, HealthCheck.Run(s, s.Relationships.Where(r => include_likely || !r.Inferred)));
+    }
+
+    [McpServerTool(Name = "compare_databases")]
+    [Description("Compares the structure of two databases (A and B; any engines, servers or SQLite files, never rows) and returns every difference as a Markdown report grouped by table, each marked A only, B only or changed: tables and views, columns (type, nullability, primary key), unique keys, declared foreign keys, and optionally indexes and descriptions. Row counts and likely (undeclared) relationships aren't compared. Doesn't change what's open. Optionally also saves the report into the working folder as .md, .txt, .pdf or .docx.")]
+    public async Task<string> CompareDatabases(
+        [Description("Database A's engine (the left, reference side): SQL Server, PostgreSQL or SQLite.")] string engine_a,
+        [Description("Database A's ADO.NET connection string; for SQLite, \"Data Source=file.db\" with the file in the working folder.")] string connection_string_a,
+        [Description("Database B's engine (the right side): SQL Server, PostgreSQL or SQLite.")] string engine_b,
+        [Description("Database B's ADO.NET connection string; for SQLite, \"Data Source=file.db\" with the file in the working folder.")] string connection_string_b,
+        [Description("Compare each table's indexes (name, columns, uniqueness). Default true; turn off when index names differ by environment.")] bool include_indexes = true,
+        [Description("Compare table and column descriptions (comments). Default true.")] bool include_descriptions = true,
+        [Description("Also save the report to this file in the working folder: .md, .txt, .pdf or .docx. Default: don't save.")] string? save_to = null,
+        CancellationToken cancel = default)
+    {
+        var (ea, csa) = Connection(engine_a, connection_string_a);
+        var (eb, csb) = Connection(engine_b, connection_string_b);
+        var full = save_to is { Length: > 0 } ? InsideRoot(save_to, mustExist: false) : null;
+        if (full != null && Path.GetExtension(full).ToLowerInvariant() is not (".md" or ".markdown" or ".txt" or ".pdf" or ".docx"))
+            throw new ArgumentException("save_to must end in .md, .txt, .pdf or .docx.");
+        var a = await Task.Run(() => SchemaReader.Read(ea, csa), cancel).ConfigureAwait(false);
+        var b = await Task.Run(() => SchemaReader.Read(eb, csb), cancel).ConfigureAwait(false);
+        var comparison = SchemaCompare.Compare(a, b, new CompareOptions { Indexes = include_indexes, Descriptions = include_descriptions });
+        var report = CompareReport.Markdown(comparison);
+        if (full == null) return report;
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        switch (Path.GetExtension(full).ToLowerInvariant())
+        {
+            case ".pdf": await Task.Run(() => CompareReport.Pdf(comparison, full), cancel).ConfigureAwait(false); break;
+            case ".docx": await Task.Run(() => CompareReport.Docx(comparison, full), cancel).ConfigureAwait(false); break;
+            case ".txt": await File.WriteAllTextAsync(full, CompareReport.PlainText(comparison), cancel).ConfigureAwait(false); break;
+            default: await File.WriteAllTextAsync(full, report, cancel).ConfigureAwait(false); break;
+        }
+        return $"Saved {Path.GetRelativePath(Root, full)}.\n\n{report}";
     }
 
     [McpServerTool(Name = "list_relationships", ReadOnly = true, Idempotent = true)]
@@ -351,6 +378,18 @@ public sealed class ErdTools(string root)
         }
         AutoLayout.Arrange(d);
         return d;
+    }
+
+    /// <summary>
+    /// An engine and connection string from a tool's arguments. A SQLite file must be inside the working folder and
+    /// opens read-only, as everywhere else.
+    /// </summary>
+    private (DbEngine Engine, string ConnectionString) Connection(string engine, string connectionString)
+    {
+        var e = Db.ParseEngine(engine);
+        if (e != DbEngine.Sqlite) return (e, connectionString);
+        var file = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(connectionString).DataSource;
+        return (e, Db.SqliteFile(InsideRoot(file, mustExist: true)));
     }
 
     /// <summary>A path inside the working folder, or an error.</summary>

@@ -517,6 +517,7 @@ TableOf(["Tool", "What it does"], [
   ["`list_relationships`", "Every relationship (or one table's), with its cardinality and whether it is declared."],
   ["`find_join_path`", "How two tables join, and the SQL."],
   ["`check_health`", "The schema health report (chapter 9), as Markdown."],
+  ["`compare_databases`", "Every structural difference between two databases (chapter 10), as Markdown; it can also save the report as `.md`, `.txt`, `.pdf` or `.docx` in the working folder. It doesn't change what is open."],
   ["`get_mermaid`", "A Mermaid diagram of some or all of the tables, to show inline."],
   ["`export_diagram`", "Writes `.svg`, `.mmd`, `.md` or `.erd` for some or all of the tables into the working folder."],
 ], [2300, 7060]);

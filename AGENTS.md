@@ -39,7 +39,8 @@ sqlite3 samples/shop.db < samples/shop.sql                 # rebuild the sample 
   optionally indexes and descriptions; it never compares row counts or inferred relationships. `Export/CompareReport.cs`
   writes a `Comparison` as plain text, Markdown, PDF (QuestPDF) and Word (`DocumentFormat.OpenXml`). `CompareDialog.cs`
   picks two databases (two `ConnectionPanel`s, the dialog's reusable connection fields), `CompareWindow.cs` shows
-  the differences beside the diagram; `CompareTests` pins down the comparer and that every report format is written
+  the differences beside the diagram, and the MCP tool `compare_databases` returns the Markdown report (and can save
+  any of the four formats); `CompareTests` pins down the comparer and that every report format is written
   (the Word one validates as OpenXML).
 - `Model/Inference.cs`: implied ("likely" in code and MCP) relationships, marked `Inferred`; `samples/legacy.db`
   and `SchemaTests.FindsImpliedRelationshipsInADatabaseThatDeclaresNone` pin down what it should find. `Model/JoinPath.cs`: breadth-first search over
