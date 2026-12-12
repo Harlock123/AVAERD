@@ -98,6 +98,21 @@ public sealed partial class RenderTests
             ShotDialog(w, dir, "health");
             w.canvas.Selected = "main.orders";
 
+            // Database › Compare Databases: two versions of the shop, the differences grouped and badged.
+            var compareA = AVAERD.Model.SchemaReader.Read(DbEngine.Sqlite, Db.SqliteFile(SchemaTests.ShopDb));
+            var compareB = AVAERD.Model.SchemaReader.Read(DbEngine.Sqlite, Db.SqliteFile(SchemaTests.ShopDb));
+            compareB.Source = "shop-v2.db";
+            compareB.Get("orders").Columns.Add(new AVAERD.Model.Column { Name = "channel", Type = "TEXT" });
+            compareB.Get("products").Columns.Add(new AVAERD.Model.Column { Name = "discontinued", Type = "INTEGER" });
+            compareB.Get("customers").Column("email")!.Type = "VARCHAR(320)";
+            compareB.Tables.RemoveAll(t => t.Name == "import_staging");
+            var comparison = AVAERD.Model.SchemaCompare.Compare(compareA, compareB);
+            var compareWindow = new CompareWindow(comparison) { Width = 940, Height = 560 };
+            compareWindow.Show(w);
+            Settle();
+            Shot(compareWindow, dir, "compare");
+            compareWindow.Close();
+
             // Levels of detail.
             Click(w, "Detail_Click", w.mnuKeysOnly);
             Shot(w, dir, "keys-only");

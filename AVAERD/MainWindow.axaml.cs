@@ -741,6 +741,7 @@ public partial class MainWindow : Window
     // ---------- Join paths and help ----------
 
     private HealthWindow? _health;
+    private CompareWindow? _compare;
 
     /// <summary>Database › Check Schema Health: a window beside this one; clicking a finding shows its table.</summary>
     private void Health_Click(object? sender, RoutedEventArgs e)
@@ -769,6 +770,20 @@ public partial class MainWindow : Window
     {
         if (_diagram == null) return;
         await new JoinPathWindow(_diagram.Schema, canvas.Selected).ShowDialog(this);
+    }
+
+    /// <summary>
+    /// Database › Compare Databases: pick two databases (independent of what's open), then show the differences in a
+    /// window beside this one. The dialog reads both catalogues; the window exports to text, Markdown, PDF or Word.
+    /// </summary>
+    private async void Compare_Click(object? sender, RoutedEventArgs e)
+    {
+        var dialog = new CompareDialog();
+        if (await dialog.ShowDialog<bool?>(this) != true || dialog.Result is not { } comparison) return;
+        _compare?.Close();
+        _compare = new CompareWindow(comparison);
+        _compare.Closed += (_, _) => _compare = null;
+        _compare.Show(this);
     }
 
     private async void Legend_Click(object? sender, RoutedEventArgs e) => await Dialogs.MessageAsync(this, "Reading the diagram", """

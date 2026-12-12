@@ -33,6 +33,14 @@ sqlite3 samples/shop.db < samples/shop.sql                 # rebuild the sample 
   say). SQLite has no comments catalogue, so `Model/SqliteComments.cs` reads `--` comments from the stored CREATE
   TABLE. `Model/HealthCheck.cs`: the AV001…AV008 checks (window: `HealthWindow.cs`; MCP: `check_health`). A check
   that needs indexes must skip tables whose `Indexes` is null.
+- `Model/SchemaCompare.cs`: the structural difference between two `Schema`s — `Difference` (area, kind, where,
+  message, the two values) and `Comparison`. Tables pair by full name, then by bare name when it's unambiguous
+  (so `dbo.Orders` meets `public.orders`). It compares tables/views, columns, keys, declared foreign keys, and
+  optionally indexes and descriptions; it never compares row counts or inferred relationships. `Export/CompareReport.cs`
+  writes a `Comparison` as plain text, Markdown, PDF (QuestPDF) and Word (`DocumentFormat.OpenXml`). `CompareDialog.cs`
+  picks two databases (two `ConnectionPanel`s, the dialog's reusable connection fields), `CompareWindow.cs` shows
+  the differences beside the diagram; `CompareTests` pins down the comparer and that every report format is written
+  (the Word one validates as OpenXML).
 - `Model/Inference.cs`: implied ("likely" in code and MCP) relationships, marked `Inferred`; `samples/legacy.db`
   and `SchemaTests.FindsImpliedRelationshipsInADatabaseThatDeclaresNone` pin down what it should find. `Model/JoinPath.cs`: breadth-first search over
   relationships in both directions, and the SQL.

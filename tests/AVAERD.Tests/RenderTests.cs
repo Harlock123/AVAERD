@@ -86,6 +86,24 @@ public sealed partial class RenderTests
         health.Show.SelectedIndex = 2;
         Assert.All(health.List.Items.OfType<Avalonia.Controls.Control>(), c => Assert.Equal(AVAERD.Model.Severity.Note, ((AVAERD.Model.Finding)c.Tag!).Severity));
         health.Close();
+        // Database › Compare Databases: the window lists the differences, grouped, and narrows to one side.
+        var left = SchemaTests.Shop();
+        var right = SchemaTests.Shop();
+        right.Tables.Remove(right.Get("import_staging"));            // only in A
+        right.Get("orders").Column("status")!.Type = "INTEGER";      // changed
+        var comparison = AVAERD.Model.SchemaCompare.Compare(left, right);
+        Assert.False(comparison.Identical);
+        var compareWindow = new CompareWindow(comparison);
+        compareWindow.Show(window);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        var rowControls = compareWindow.List.Items.OfType<Avalonia.Controls.Control>().ToList();
+        Assert.Contains(rowControls, c => c.Tag is AVAERD.Model.Difference { Table: "main.import_staging", Kind: AVAERD.Model.DiffKind.OnlyInA });
+        Assert.Contains(rowControls, c => c.Tag is AVAERD.Model.Difference { Column: "status", Kind: AVAERD.Model.DiffKind.Changed });
+        compareWindow.Show.SelectedIndex = 3;                        // Changed only
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.All(compareWindow.List.Items.OfType<Avalonia.Controls.Control>().Where(c => c.Tag is AVAERD.Model.Difference),
+            c => Assert.Equal(AVAERD.Model.DiffKind.Changed, ((AVAERD.Model.Difference)c.Tag!).Kind));
+        compareWindow.Close();
         // The filter box limits the diagram, not just the list; clearing it brings the rest back.
         var all = window.canvas.Diagram!.VisibleTables.Count();
         window.txtFilter.Text = "customer";

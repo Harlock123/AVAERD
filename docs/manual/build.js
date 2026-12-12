@@ -119,7 +119,7 @@ const numberings = [{
 
 H1("About this guide");
 P("This guide describes every feature of **AVAERD**, a desktop application that draws entity-relationship diagrams of SQL Server, PostgreSQL and SQLite databases, finds the relationships a database implies but never declares, works out how any two tables join, and exports the diagram for documents, wikis and AI agents.");
-P("It is written for the people who need to understand a database: developers joining a project, database administrators, data and reporting analysts, testers, architects writing documentation, and anyone handed a legacy system with no diagram. Chapters 2 to 12 follow the work from connecting to a database to exporting the result; chapters 13 to 16 are reference material.");
+P("It is written for the people who need to understand a database: developers joining a project, database administrators, data and reporting analysts, testers, architects writing documentation, and anyone handed a legacy system with no diagram. Chapters 2 to 13 follow the work from connecting to a database to exporting the result; chapters 14 to 18 are reference material.");
 P("Every picture in this guide was taken from the application itself, running the same code you download, on the two sample databases that come with it: `shop.db`, a made-up shop, and `legacy.db`, a made-up membership system that declares no foreign keys at all.");
 TableOf(["Convention", "Meaning"], [
   ["**Only Neighbours**", "A button, menu item or setting in the window."],
@@ -165,7 +165,7 @@ P("The window opens empty, with a hint about where to start.");
 Img("start.png", "AVAERD when it starts: nothing open yet.");
 P("It has five parts:");
 Bullets([
-  "**The menu bar**: File, Edit, View, Database and Help (chapter 14 lists every item).",
+  "**The menu bar**: File, Edit, View, Database and Help (chapter 15 lists every item).",
   "**The table list** on the left: a filter box, the **Show All**, **Hide All** and **Only Neighbours** buttons, and a checkbox for every table and view.",
   "**The diagram** in the middle, on a grid you can pan and zoom.",
   "**The details panel** on the right: the columns, keys and relationships of the table you click.",
@@ -399,6 +399,28 @@ Bullets([
 ]);
 Note("A diagram saved by AVAERD 0.2 or earlier doesn't hold indexes, so AV002 and AV005 can't be checked and the report says so. Database › Refresh Schema (F5) reads them.");
 
+H1("Comparing two databases");
+P("**Database › Compare Databases…** (Ctrl+Shift+C) answers \"what is different between these two?\". It is made for the everyday questions of keeping databases in step: does test match production, did a migration run everywhere, what changed between two releases. Pick two databases side by side — database A on the left, database B on the right — each any engine, server or file, and compare them. They can be on the same server or different ones, and even different engines (SQL Server against PostgreSQL, say).");
+Img("compare.png", "Comparing two versions of the shop database: the differences grouped by table, each badged with the side it is on.", 5.8);
+P("AVAERD reads each database's catalogue — never any rows, the same as everywhere else — and lists every structural difference. A difference is badged **A only** (in the left database but not the right), **B only** (in the right but not the left) or **changed** (in both, but not the same), and the list is grouped by table.");
+H2("What it compares");
+TableOf(["Element", "What counts as a difference"], [
+  ["Tables and views", "A table or view in one database and not the other; a name that is a table on one side and a view on the other."],
+  ["Columns", "A column in one and not the other, or one whose data type, nullability or primary-key membership differs."],
+  ["Keys", "A primary key or unique key on one side and not the other (its columns, in any order)."],
+  ["Foreign keys", "A declared foreign key — child table and columns to parent table and columns — on one side and not the other. Implied (guessed) relationships are never compared."],
+  ["Indexes", "An index present on one side only, or one whose columns or uniqueness differ. Tick off **Compare indexes** to skip them when index names differ by environment."],
+  ["Descriptions", "A table or column comment that differs, or is on one side only. Tick off **Compare descriptions** to ignore them."],
+], [1700, 6660]);
+P("Tables line up by their full `schema.name` first, then by bare name when it is unambiguous, so `dbo.Orders` on SQL Server compares against `public.orders` on PostgreSQL. Row counts are never compared: they come from statistics and change on their own.");
+H2("Reading and saving the result");
+Bullets([
+  "The counts at the top say how many differences there are and how they split between the two sides.",
+  "Narrow the list to **Only in A**, **Only in B** or **Changed**, or type in the filter box to list only differences whose table, column or text contains it. For a changed column, the two values are shown underneath (A on the left, B on the right).",
+  "**Copy** puts the report on the clipboard as Markdown. **Save…** writes the whole report as **plain text, Markdown, a PDF, or a Word document** (`.docx`) — ready for a migration ticket, a release note or a review.",
+]);
+Note("Comparing reads both databases afresh each time, so it always reflects what is there now, not a saved diagram.");
+
 H1("Saving diagrams");
 P("**File › Save Diagram** (Ctrl+S) and **Save Diagram As…** (Ctrl+Shift+S) write an `.erd` file: the table positions you chose, the hidden tables, the View options, and a copy of the schema. **File › Open Diagram…** (Ctrl+O) opens one, without needing the database.");
 Bullets([
@@ -514,8 +536,8 @@ TableOf(["Menu", "Item", "Shortcut", "What it does"], [
   ["File", "Connect to a Database…", "Ctrl+Shift+O", "SQL Server, PostgreSQL or SQLite (chapter 4)."],
   ["File", "Open a SQLite File…", "", "Open a SQLite database directly, read-only."],
   ["File", "Open Diagram…", "Ctrl+O", "Open a saved `.erd` diagram."],
-  ["File", "Save Diagram / Save Diagram As…", "Ctrl+S / Ctrl+Shift+S", "Save the diagram (chapter 10)."],
-  ["File", "Export › SVG, PNG, Mermaid, Markdown", "", "Export the shown tables (chapter 11)."],
+  ["File", "Save Diagram / Save Diagram As…", "Ctrl+S / Ctrl+Shift+S", "Save the diagram (chapter 11)."],
+  ["File", "Export › SVG, PNG, Mermaid, Markdown", "", "Export the shown tables (chapter 12)."],
   ["File", "Copy as Mermaid", "", "Mermaid text to the clipboard."],
   ["File", "Exit", "", "Close the application."],
   ["Edit", "Undo / Redo", "Ctrl+Z / Ctrl+Y", "Undo or redo a change to the layout or options."],
@@ -528,10 +550,11 @@ TableOf(["Menu", "Item", "Shortcut", "What it does"], [
   ["View", "Show Implied Relationships", "Ctrl+I", "Implied relationships on or off (chapter 7)."],
   ["View", "Review Implied Relationships…", "Ctrl+Shift+I", "Keep or turn down each implied relationship (chapter 7)."],
   ["View", "Implied Relationship Colour", "", "Green, purple, magenta, blue or red."],
-  ["View", "Theme", "", "System or one of sixteen palettes (chapter 12)."],
+  ["View", "Theme", "", "System or one of sixteen palettes (chapter 13)."],
   ["Database", "Refresh Schema", "F5", "Read the database again, keeping the layout."],
   ["Database", "Find a Join Path…", "Ctrl+J", "Joins between two tables, as SQL (chapter 8)."],
   ["Database", "Check Schema Health…", "Ctrl+Shift+H", "Missing keys and indexes, mismatched types and more (chapter 9)."],
+  ["Database", "Compare Databases…", "Ctrl+Shift+C", "Every structural difference between two databases (chapter 10)."],
   ["Database", "Script Real Keys from Implied…", "", "The kept implied relationships as foreign keys, to save as .sql (chapter 7)."],
   ["Help", "Reading the Diagram", "", "What the boxes, marks and lines mean."],
   ["Help", "AI Agents (MCP)", "", "How to connect an AI agent."],
@@ -553,7 +576,7 @@ H1("The command line");
 TableOf(["Command", "What it does"], [
   ["`AVAERD`", "Start with nothing open."],
   ["`AVAERD FILE`", "Open a saved diagram (`.erd`) or a SQLite database straight away."],
-  ["`AVAERD --mcp [--root FOLDER]`", "Run as an MCP server on standard input and output, with no window (chapter 13)."],
+  ["`AVAERD --mcp [--root FOLDER]`", "Run as an MCP server on standard input and output, with no window (chapter 14)."],
   ["`AVAERD --mcp --help`", "Show the server's options."],
 ], [3400, 5960]);
 P("Settings (the theme and the implied relationships' colour) are kept in `settings.json` in the AVAERD folder of your user settings: `%APPDATA%\\AVAERD` on Windows, `~/.config/AVAERD` on Linux, `~/Library/Application Support/AVAERD` on macOS.");

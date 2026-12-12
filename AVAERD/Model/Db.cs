@@ -106,6 +106,46 @@ public static class Db
         using var conn = Open(engine, WithTimeout(engine, connectionString, 10));
     }
 
+    /// <summary>
+    /// A connection string from the parts a person fills in. SQLite takes the file path as <paramref name="server"/>
+    /// and opens it read-only; SQL Server with <paramref name="integratedSecurity"/> ignores the username and
+    /// password. Returns "" when there's no server (or file) yet. The same shape the connection dialog builds.
+    /// </summary>
+    public static string BuildConnectionString(DbEngine engine, string server, string database,
+        string username, string password, bool integratedSecurity)
+    {
+        server = server.Trim();
+        database = database.Trim();
+        if (string.IsNullOrWhiteSpace(server)) return "";
+        switch (engine)
+        {
+            case DbEngine.Sqlite:
+                // ReadOnly: a mistyped path fails instead of making an empty file, and rows can never change.
+                return new SqliteConnectionStringBuilder { DataSource = server, Mode = SqliteOpenMode.ReadOnly }.ConnectionString;
+
+            case DbEngine.PostgreSql:
+            {
+                var b = new NpgsqlConnectionStringBuilder();
+                var colon = server.LastIndexOf(':');
+                if (colon > 0 && int.TryParse(server[(colon + 1)..], out var port)) { b.Host = server[..colon]; b.Port = port; }
+                else b.Host = server;
+                if (!string.IsNullOrWhiteSpace(database)) b.Database = database;
+                b.Username = username;
+                b.Password = password;
+                return b.ConnectionString;
+            }
+
+            default:
+            {
+                var b = new SqlConnectionStringBuilder { DataSource = server, TrustServerCertificate = true };
+                if (!string.IsNullOrWhiteSpace(database)) b.InitialCatalog = database;
+                if (integratedSecurity) b.IntegratedSecurity = true;
+                else { b.IntegratedSecurity = false; b.UserID = username; b.Password = password; }
+                return b.ConnectionString;
+            }
+        }
+    }
+
     /// <summary>A SQLite connection string for a file, read-only so nothing AVAERD does can change it.</summary>
     public static string SqliteFile(string path) =>
         new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly }.ConnectionString;

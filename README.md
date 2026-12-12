@@ -168,6 +168,20 @@ direction, and the `FROM … JOIN … ON …` SQL for it, quoted for the engine,
 
 ![From shipment_items to regions in three joins](docs/manual/images/join-path.png)
 
+### Compare two databases
+
+*Database › Compare Databases* (Ctrl+Shift+C): pick two databases side by side — on the same server or different
+ones, and any mix of SQL Server, PostgreSQL and SQLite — and AVAERD lists every structural difference between them.
+It reads each catalogue (never any rows) and compares tables and views, columns (type, nullability, primary key),
+unique keys, declared foreign keys, and — if you leave them ticked — indexes and descriptions. Row counts and
+implied (guessed) relationships are left out, being volatile and heuristic.
+
+Each difference is badged *A only*, *B only* or *changed* and grouped by table. Filter the list, narrow it to one
+side, copy it as Markdown, or save the whole report as **plain text, Markdown, PDF or a Word document** (`.docx`).
+Tables line up by name across schemas, so `dbo.Orders` compares against `public.orders`.
+
+![Comparing two versions of the shop database](docs/manual/images/compare.png)
+
 ### Themes
 
 *View › Theme*: System (follows this computer; dark where it doesn't say) or one of sixteen palettes, the same as
@@ -288,14 +302,17 @@ tag makes a proper release.
 AVAERD/
   Model/        Schema (tables, columns, keys, relationships), SchemaReader (the three catalogues),
                 SqliteComments (descriptions from CREATE TABLE comments), Inference (implied relationships),
-                HealthCheck (the AV001…AV008 checks), JoinPath, Db (connections)
+                HealthCheck (the AV001…AV008 checks), SchemaCompare (differences between two schemas),
+                JoinPath, Db (connections)
   Diagram/      ErdDiagram (positions, hidden tables, options, .erd files), Metrics, AutoLayout,
                 Scene (shapes, crow's feet) and Router (lines), LinkTip (what a line joins),
                 ErdCanvas and SceneRenderer (Avalonia)
-  Export/       SVG, Mermaid, Markdown, and KeyScript (real keys from implied ones, and its linter)
+  Export/       SVG, Mermaid, Markdown, KeyScript (real keys from implied ones, and its linter),
+                CompareReport (a comparison as text, Markdown, PDF and Word)
   Mcp/          The MCP server and its tools
-  MainWindow, ConnectionStringDialog, Dialogs (message, question, join path),
-  ImpliedDialogs (review implied relationships, the key script), HealthWindow (schema health)
+  MainWindow, ConnectionStringDialog, ConnectionPanel (one connection, reused),
+  Dialogs (message, question, join path), ImpliedDialogs (review implied relationships, the key script),
+  HealthWindow (schema health), CompareDialog (pick two databases) and CompareWindow (the differences)
 samples/        shop.sql and legacy.sql (no declared keys), and the .db files they build
 docs/manual/    The user guide (.docx, .pdf), its builder and its pictures
 tests/          xUnit v3: the sample schema, layout, routing, exports, files, MCP, the window, both servers
