@@ -74,7 +74,9 @@ public static class MermaidExport
                 if (fks.Contains(c.Name)) keys.Add("FK");
                 if (marks.TryGetValue(c.Name, out var m) && m.Mark == "UK") keys.Add("UK");
                 var type = Word(c.Type.Length > 0 ? c.Type : "any");
-                sb.Append($"        {type} {Word(c.Name)}{(keys.Count > 0 ? " " + string.Join(", ", keys) : "")}{(c.Nullable ? "" : " \"not null\"")}\n");
+                // Mermaid allows one quoted comment per attribute: the description if there is one, else "not null".
+                var comment = c.Description is { Length: > 0 } about ? (c.Nullable ? "" : "not null; ") + about : c.Nullable ? null : "not null";
+                sb.Append($"        {type} {Word(c.Name)}{(keys.Count > 0 ? " " + string.Join(", ", keys) : "")}{(comment != null ? $" \"{comment.Replace("\"", "'").ReplaceLineEndings(" ")}\"" : "")}\n");
             }
             sb.Append("    }\n");
         }
@@ -120,19 +122,27 @@ public static class MarkdownExport
         foreach (var t in tables)
         {
             sb.Append($"## {t.FullName}\n\n");
+            if (t.Description is { Length: > 0 } about) sb.Append($"{about.ReplaceLineEndings(" ")}\n\n");
             if (t.IsView) sb.Append("A view.\n\n");
             else if (!t.Columns.Any(c => c.PrimaryKey)) sb.Append("**No primary key.**\n\n");
-            sb.Append("| Column | Type | Null | Key | References |\n|---|---|---|---|---|\n");
+            if (t.RowCount is { } rows) sb.Append($"About {rows.ToString("N0", CultureInfo.InvariantCulture)} rows.\n\n");
+            var described = t.Columns.Any(c => c.Description is { Length: > 0 });
+            sb.Append(described
+                ? "| Column | Type | Null | Key | References | Description |\n|---|---|---|---|---|---|\n"
+                : "| Column | Type | Null | Key | References |\n|---|---|---|---|---|\n");
             var outgoing = s.Relationships.Where(r => r.FromTable.Equals(t.FullName, StringComparison.OrdinalIgnoreCase)).ToList();
             foreach (var c in t.Columns)
             {
                 var refs = outgoing.Where(r => r.FromColumns.Contains(c.Name, StringComparer.OrdinalIgnoreCase))
                     .Select(r => $"{r.ToTable}.{r.ToColumns[r.FromColumns.FindIndex(x => x.Equals(c.Name, StringComparison.OrdinalIgnoreCase))]}{(r.Inferred ? " (implied)" : "")}");
                 var key = string.Join(", ", new[] { c.PrimaryKey ? "PK" : "", outgoing.Any(r => r.FromColumns.Contains(c.Name, StringComparer.OrdinalIgnoreCase)) ? "FK" : "" }.Where(k => k.Length > 0));
-                sb.Append($"| {Cell(c.Name)} | {Cell(c.Type)} | {(c.Nullable ? "yes" : "no")} | {key} | {Cell(string.Join("; ", refs))} |\n");
+                sb.Append($"| {Cell(c.Name)} | {Cell(c.Type)} | {(c.Nullable ? "yes" : "no")} | {key} | {Cell(string.Join("; ", refs))} |" +
+                          (described ? $" {Cell((c.Description ?? "").ReplaceLineEndings(" "))} |" : "") + "\n");
             }
             var unique = t.UniqueKeys.Where(k => !k.All(c => t.Column(c)?.PrimaryKey == true)).ToList();
             if (unique.Count > 0) sb.Append($"\nUnique: {string.Join("; ", unique.Select(k => string.Join(", ", k)))}.\n");
+            if (t.Indexes is { Count: > 0 } indexes)
+                sb.Append($"\nIndexes: {string.Join("; ", indexes.Select(i => $"{i.Name} ({string.Join(", ", i.Columns)}){(i.Primary ? " primary key" : i.Unique ? " unique" : "")}{(i.Partial ? " partial" : "")}"))}.\n");
             var incoming = s.Relationships.Where(r => r.ToTable.Equals(t.FullName, StringComparison.OrdinalIgnoreCase)).ToList();
             if (incoming.Count > 0)
                 sb.Append($"\nReferred to by: {string.Join("; ", incoming.Select(r => $"{r.FromTable} ({string.Join(", ", r.FromColumns)}){(r.Inferred ? " (implied)" : "")}"))}.\n");

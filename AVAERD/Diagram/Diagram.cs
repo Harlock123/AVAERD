@@ -57,6 +57,9 @@ public sealed class ErdDiagram
     public Detail Detail { get; set; } = Detail.AllColumns;
     public bool ShowTypes { get; set; } = true;
 
+    /// <summary>Show each table's approximate row count (from the database's statistics) in its header.</summary>
+    public bool ShowRowCounts { get; set; } = true;
+
     /// <summary>
     /// Draw the relationships the database implies but doesn't declare (found from column names: MEMBERID refers to
     /// MEMBER.ID), dashed and in their own colour, as well as the declared ones. The window starts with them off.
@@ -187,6 +190,16 @@ public sealed class ErdDiagram
     /// <summary>The table whose box is at a point (the one drawn last, on top), or null.</summary>
     public Table? HitTest(double x, double y) => VisibleTables.LastOrDefault(t => BoxOf(t).Contains(x, y));
 
+    /// <summary>The table at a point, and the column whose row it's on (null on the header or below the rows).</summary>
+    public (Table Table, Column? Column)? ItemAt(double x, double y)
+    {
+        if (HitTest(x, y) is not { } t) return null;
+        var box = BoxOf(t);
+        var row = (int)Math.Floor((y - box.Y - Metrics.HeaderHeight) / Metrics.RowHeight);
+        var columns = ShownColumns(t);
+        return (t, y >= box.Y + Metrics.HeaderHeight && row >= 0 && row < columns.Count ? columns[row] : null);
+    }
+
     public Box Bounds => Box.Union(VisibleTables.Select(BoxOf));
 
     /// <summary>Puts tables that have no position yet (new in a refreshed schema) to the right of the others.</summary>
@@ -236,6 +249,7 @@ public sealed class ErdDiagram
         public List<string> Hidden { get; set; } = [];
         public Detail Detail { get; set; }
         public bool ShowTypes { get; set; } = true;
+        public bool ShowRowCounts { get; set; } = true;
         public bool ShowLikely { get; set; } = true;
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<Relationship>? Rejected { get; set; }
     }
@@ -249,6 +263,7 @@ public sealed class ErdDiagram
         Hidden = Hidden.Order().ToList(),
         Detail = Detail,
         ShowTypes = ShowTypes,
+        ShowRowCounts = ShowRowCounts,
         ShowLikely = ShowLikely,
         Rejected = Rejected.Count > 0 ? Rejected : null
     }, Json);
@@ -265,6 +280,7 @@ public sealed class ErdDiagram
             Hidden = new HashSet<string>(f.Hidden, StringComparer.OrdinalIgnoreCase),
             Detail = f.Detail,
             ShowTypes = f.ShowTypes,
+            ShowRowCounts = f.ShowRowCounts,
             ShowLikely = f.ShowLikely,
             Rejected = f.Rejected ?? []
         };
@@ -276,7 +292,7 @@ public sealed class ErdDiagram
     /// <summary>A copy of the parts a person changes (positions, hidden tables, options, reviewed relationships), for undo.</summary>
     public DiagramState Snapshot() => new(
         new(Positions, StringComparer.OrdinalIgnoreCase), new(Hidden, StringComparer.OrdinalIgnoreCase), Detail, ShowTypes, ShowLikely,
-        [.. Schema.Relationships], [.. Rejected]);
+        [.. Schema.Relationships], [.. Rejected], ShowRowCounts);
 
     public void Restore(DiagramState s)
     {
@@ -287,10 +303,11 @@ public sealed class ErdDiagram
         ShowLikely = s.ShowLikely;
         Schema.Relationships = [.. s.Relationships];
         Rejected = [.. s.Rejected];
+        ShowRowCounts = s.ShowRowCounts;
     }
 }
 
 /// <summary>What undo puts back: see <see cref="ErdDiagram.Snapshot"/>.</summary>
 public sealed record DiagramState(
     Dictionary<string, Pt> Positions, HashSet<string> Hidden, Detail Detail, bool ShowTypes, bool ShowLikely,
-    List<Relationship> Relationships, List<Relationship> Rejected);
+    List<Relationship> Relationships, List<Relationship> Rejected, bool ShowRowCounts = true);

@@ -28,6 +28,11 @@ sqlite3 samples/shop.db < samples/shop.sql                 # rebuild the sample 
   are unique).
 - `Model/SchemaReader.cs`: one reader per engine, a handful of catalogue queries each, then `Inference`. The only
   code that queries a catalogue. `Model/Db.cs`: connections, the only code that knows the ADO.NET providers.
+- Descriptions, indexes and row counts: `Column.Description`, `Table.Description`, `Table.Indexes` (null when not
+  read: views, and `.erd` files from before 0.3.0) and `Table.RowCount` (from statistics only; null when they don't
+  say). SQLite has no comments catalogue, so `Model/SqliteComments.cs` reads `--` comments from the stored CREATE
+  TABLE. `Model/HealthCheck.cs`: the AV001…AV008 checks (window: `HealthWindow.cs`; MCP: `check_health`). A check
+  that needs indexes must skip tables whose `Indexes` is null.
 - `Model/Inference.cs`: implied ("likely" in code and MCP) relationships, marked `Inferred`; `samples/legacy.db`
   and `SchemaTests.FindsImpliedRelationshipsInADatabaseThatDeclaresNone` pin down what it should find. `Model/JoinPath.cs`: breadth-first search over
   relationships in both directions, and the SQL.
@@ -58,7 +63,7 @@ sqlite3 samples/shop.db < samples/shop.sql                 # rebuild the sample 
 
 - **One picture, three outputs.** The window, SVG and PNG all draw `Scene.Build`. Change how something looks there,
   not in a renderer. Sizes come from `Metrics` only.
-- **Never read rows.** Catalogue queries only; SQLite files open read-only (`Db.SqliteFile`). The MCP tools say so
+- **Never read rows.** Catalogue queries only (row counts come from statistics, never COUNT(*)); SQLite files open read-only (`Db.SqliteFile`). The MCP tools say so
   to agents; keep it true.
 - **Never save passwords.** `.erd` files keep the connection through `Db.WithoutPassword`; Refresh asks again.
 - **Keep old `.erd` files loading.** Add properties as optional; bump `Version` only for a change older builds

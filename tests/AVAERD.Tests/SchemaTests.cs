@@ -333,7 +333,8 @@ public class SchemaTests
         Assert.Contains("    addresses |o--o{ orders : \"ship_address_id\"", m);
         Assert.Contains("    customers ||--o| customer_profiles : \"customer_id\"", m);
         Assert.Contains("    orders |o..o{ audit_log : \"implied order_id\"", m);
-        Assert.Contains("        NUMERIC_10_2 price \"not null\"", m);
+        Assert.Contains("        NUMERIC_10_2 price \"not null; Today's price, before tax; order lines keep the price paid.\"", m);
+        Assert.Contains("        TEXT name \"not null\"", m);
         Assert.Contains("        INTEGER order_id PK, FK \"not null\"", m);
     }
 
@@ -345,6 +346,10 @@ public class SchemaTests
         Assert.Contains("| ship_address_id | INTEGER | yes | FK | main.addresses.address_id |", md);
         Assert.Contains("| order_id | INTEGER | yes | FK | main.orders.order_id (implied) |", md);
         Assert.Contains("Unique: sku.", md);
+        // Descriptions, row counts (from statistics) and indexes.
+        Assert.Contains("## main.orders\n\nOne row per checkout; its lines are in order_lines.\n\nAbout 391,520 rows.", md);
+        Assert.Contains("| employee_id | INTEGER | yes | FK | main.employees.employee_id | Who took a phone order; empty for web orders. |", md);
+        Assert.Contains("Indexes: PRIMARY KEY (order_id) primary key; ix_orders_customer (customer_id).", md);
     }
 
     [Fact]

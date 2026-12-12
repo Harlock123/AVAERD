@@ -183,7 +183,7 @@ public sealed class ErdTools(string root)
     }
 
     [McpServerTool(Name = "describe_table", ReadOnly = true, Idempotent = true)]
-    [Description("One table's columns (name, type, nullable, key), unique keys, the relationships from it and to it (declared and likely), each with its columns.")]
+    [Description("One table's description, approximate row count (from statistics), columns (name, type, nullable, key, description), unique keys, indexes, and the relationships from it and to it (declared and likely), each with its columns.")]
     public string DescribeTable([Description("The table, as schema.table or just its name.")] string table)
     {
         var s = Open.Schema;
@@ -193,17 +193,37 @@ public sealed class ErdTools(string root)
         {
             ["table"] = t.FullName,
             ["kind"] = t.IsView ? "view" : "table",
+            ["description"] = t.Description,
+            ["approximate_rows"] = t.RowCount,
             ["columns"] = new JsonArray(t.Columns.Select(c => (JsonNode)new JsonObject
             {
                 ["name"] = c.Name,
                 ["type"] = c.Type,
                 ["nullable"] = c.Nullable,
-                ["key"] = (c.PrimaryKey ? "PK " : "") + (fks.Contains(c.Name) ? "FK" : "")
+                ["key"] = (c.PrimaryKey ? "PK " : "") + (fks.Contains(c.Name) ? "FK" : ""),
+                ["description"] = c.Description
             }).ToArray()),
             ["unique_keys"] = new JsonArray(t.UniqueKeys.Select(k => (JsonNode)new JsonArray(k.Select(c => (JsonNode)c).ToArray())).ToArray()),
+            ["indexes"] = t.Indexes == null ? null : new JsonArray(t.Indexes.Select(i => (JsonNode)new JsonObject
+            {
+                ["name"] = i.Name,
+                ["columns"] = new JsonArray(i.Columns.Select(c => (JsonNode)c).ToArray()),
+                ["unique"] = i.Unique,
+                ["primary"] = i.Primary,
+                ["partial"] = i.Partial
+            }).ToArray()),
             ["refers_to"] = Rels(s, s.Relationships.Where(r => Same(r.FromTable, t.FullName))),
             ["referred_to_by"] = Rels(s, s.Relationships.Where(r => Same(r.ToTable, t.FullName)))
         }.ToJsonString(Indented);
+    }
+
+    [McpServerTool(Name = "check_health", ReadOnly = true, Idempotent = true)]
+    [Description("Checks the open schema for problems: tables with no primary key, foreign keys with no index, keys whose type differs from the column they refer to, implied relationships to columns that aren't unique, duplicate indexes, nullable foreign keys, tables with no relationships, and one column name spelt several ways. Returns a Markdown report, warnings first, each finding with its code (AV001…), table and what to do.")]
+    public string CheckHealth(
+        [Description("Include likely relationships (guessed from names, not declared) in the checks. Default true.")] bool include_likely = true)
+    {
+        var s = Open.Schema;
+        return HealthCheck.Markdown(s, HealthCheck.Run(s, s.Relationships.Where(r => include_likely || !r.Inferred)));
     }
 
     [McpServerTool(Name = "list_relationships", ReadOnly = true, Idempotent = true)]

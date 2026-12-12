@@ -15,7 +15,7 @@ if [[ "${1:-}" != "--no-shots" ]]; then
   MANUAL_SHOTS="$images" dotnet test "$repo/tests/AVAERD.Tests" --filter "FullyQualifiedName~RenderTests" -v q
   # Pieces cut from whole-window pictures (1600 x 940: tables panel 260 wide, canvas from x 264 to 1276,
   # details panel from 1280, menu 30 high, status bar 24).
-  magick "$images/selected.png" -crop 320x400+1280+30 +repage "$images/details.png"
+  magick "$images/selected.png" -crop 320x560+1280+30 +repage "$images/details.png"
   magick "$images/filter.png" -crop 264x330+0+30 +repage "$images/tables-filter.png"
   magick "$images/neighbours.png" -crop 264x480+0+30 +repage "$images/tables-hidden.png"
   magick "$images/selected-close.png" -crop 1012x620+264+150 +repage "$images/selected-close-canvas.png"
@@ -24,7 +24,8 @@ if [[ "${1:-}" != "--no-shots" ]]; then
   magick "$images/filter-arranged.png" -crop 1260x670+0+30 +repage "$images/filter-arranged-crop.png"
   magick "$images/implied-keys-only.png" -crop 1336x700+264+30 +repage "$images/implied-keys-only-crop.png"
   magick "$images/link-tip.png" -crop 700x330+576+390 +repage "$images/link-tip-canvas.png"
-  # review-implied.png, script-keys.png and about.png are the dialogs themselves.
+  magick "$images/column-tip.png" -crop 600x200+560+390 +repage "$images/column-tip-canvas.png"
+  # health.png, review-implied.png, script-keys.png and about.png are the dialogs themselves.
 fi
 
 (cd "$here" && node build.js "$version" "$out.docx")

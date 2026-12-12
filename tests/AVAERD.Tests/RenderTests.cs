@@ -66,6 +66,26 @@ public sealed partial class RenderTests
         window.canvas.HoverAt(new Point(1, 1));
         Assert.Null(window.canvas.Hovered);
         Assert.False(Avalonia.Controls.ToolTip.GetIsOpen(window.canvas));
+        // A column the database describes says so on hover; one it doesn't, doesn't.
+        var ordersBox = window.canvas.Diagram!.BoxOf(window.canvas.Diagram.Schema.Get("orders"));
+        Point Row(int i) => window.canvas.ToView(new Pt(ordersBox.X + 40, ordersBox.Y + Metrics.HeaderHeight + (i + 0.5) * Metrics.RowHeight));
+        window.canvas.HoverAt(Row(2));
+        Assert.Equal("employee_id", window.canvas.HoveredItem?.Column?.Name);
+        window.canvas.ShowTip();
+        tipTexts = ((Avalonia.Controls.Panel)Avalonia.Controls.ToolTip.GetTip(window.canvas)!).Children.OfType<Avalonia.Controls.TextBlock>().Select(t => t.Text).ToList();
+        Assert.Equal(["orders.employee_id", "INTEGER, may be empty", "Who took a phone order; empty for web orders."], tipTexts);
+        window.canvas.HoverAt(Row(0));
+        Assert.Null(window.canvas.HoveredItem);
+        Assert.False(Avalonia.Controls.ToolTip.GetIsOpen(window.canvas));
+        // Database › Check Schema Health: a window beside this one; choosing a finding shows its table.
+        Click(window, "Health_Click");
+        var health = window.OwnedWindows.OfType<HealthWindow>().Single();
+        Assert.Contains(health.Findings, f => f.Code == "AV001");
+        health.List.SelectedIndex = health.Findings.ToList().FindIndex(f => f.Table == "main.import_staging");
+        Assert.Equal("main.import_staging", window.canvas.Selected);
+        health.Show.SelectedIndex = 2;
+        Assert.All(health.List.Items.OfType<Avalonia.Controls.Control>(), c => Assert.Equal(AVAERD.Model.Severity.Note, ((AVAERD.Model.Finding)c.Tag!).Severity));
+        health.Close();
         // The filter box limits the diagram, not just the list; clearing it brings the rest back.
         var all = window.canvas.Diagram!.VisibleTables.Count();
         window.txtFilter.Text = "customer";

@@ -41,6 +41,13 @@ public static class SchemaReader
         foreach (var row in Rows(conn, "SELECT name, type = 'view' FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' ORDER BY name"))
             schema.Tables.Add(new Table { Schema = "main", Name = (string)row[0], IsView = Convert.ToBoolean(row[1]) });
 
+        // Row counts from ANALYZE's statistics, if it has been run: the first number of each row is the table's size.
+        var counts = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        if (Rows(conn, "SELECT 1 FROM sqlite_master WHERE name = 'sqlite_stat1'").Count > 0)
+            foreach (var row in Rows(conn, "SELECT tbl, stat FROM sqlite_stat1"))
+                if (row[0] is string tbl && row[1] is string stat && long.TryParse(stat.Split(' ')[0], out var n))
+                    counts[tbl] = Math.Max(n, counts.GetValueOrDefault(tbl));
+
         foreach (var t in schema.Tables)
         {
             var pk = new List<(long Order, string Name)>();
@@ -52,11 +59,30 @@ public static class SchemaReader
                 t.Columns.Add(new Column { Name = name, Type = row[1] as string ?? "", Nullable = Convert.ToInt64(row[2]) == 0 && order == 0 });
                 if (order > 0) pk.Add((order, name));
             }
-            AddKey(t, pk.OrderBy(p => p.Order).Select(p => p.Name).ToList(), primary: true);
+            var pkColumns = pk.OrderBy(p => p.Order).Select(p => p.Name).ToList();
+            AddKey(t, pkColumns, primary: true);
+            if (Rows(conn, "SELECT sql FROM sqlite_master WHERE name = $t", ("$t", t.Name)).FirstOrDefault()?[0] is string sql)
+                SqliteComments.Apply(t, sql);
             if (t.IsView) continue;
 
-            foreach (var index in Rows(conn, "SELECT name FROM pragma_index_list($t) WHERE \"unique\" = 1", ("$t", t.Name)).Select(r => (string)r[0]).ToList())
-                AddKey(t, Rows(conn, "SELECT name FROM pragma_index_info($i) ORDER BY seqno", ("$i", index)).Select(r => r[0] as string ?? "").Where(n => n.Length > 0).ToList(), primary: false);
+            t.RowCount = counts.TryGetValue(t.Name, out var count) ? count : null;
+            t.Indexes = [];
+            foreach (var row in Rows(conn, "SELECT name, \"unique\", origin, partial FROM pragma_index_list($t) ORDER BY name", ("$t", t.Name)))
+            {
+                var index = new TableIndex
+                {
+                    Name = (string)row[0],
+                    Unique = Convert.ToInt64(row[1]) == 1,
+                    Primary = (string)row[2] == "pk",
+                    Partial = Convert.ToInt64(row[3]) == 1,
+                    Columns = Rows(conn, "SELECT name FROM pragma_index_info($i) ORDER BY seqno", ("$i", (string)row[0])).Select(r => r[0] as string ?? "(expression)").ToList()
+                };
+                t.Indexes.Add(index);
+                if (index.Unique && !index.Partial) AddKey(t, index.Columns.Where(n => n != "(expression)").ToList(), primary: false);
+            }
+            // A rowid table's INTEGER PRIMARY KEY is the rowid itself: no index is listed, but it's the quickest lookup of all.
+            if (pkColumns.Count > 0 && !t.Indexes.Any(i => i.Primary))
+                t.Indexes.Insert(0, new TableIndex { Name = "PRIMARY KEY", Columns = pkColumns, Unique = true, Primary = true });
 
             foreach (var fk in Rows(conn, "SELECT id, seq, \"table\", \"from\", \"to\" FROM pragma_foreign_key_list($t) ORDER BY id, seq", ("$t", t.Name))
                          .GroupBy(r => Convert.ToInt64(r[0])))
@@ -120,6 +146,40 @@ public static class SchemaReader
             if (byName.TryGetValue(key.Key.Table, out var t))
                 AddKey(t, key.Select(r => (string)r[4]).ToList(), Convert.ToBoolean(key.First()[3]));
 
+        foreach (var t in schema.Tables.Where(t => !t.IsView)) t.Indexes = [];
+        foreach (var index in Rows(conn,
+                         "SELECT n.nspname, t.relname, ic.relname, i.indisunique, i.indisprimary, i.indpred IS NOT NULL, COALESCE(a.attname, '(expression)'), k.ord " +
+                         "FROM pg_index i JOIN pg_class t ON t.oid = i.indrelid JOIN pg_namespace n ON n.oid = t.relnamespace " +
+                         "JOIN pg_class ic ON ic.oid = i.indexrelid " +
+                         "CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, ord) " +
+                         "LEFT JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum AND k.attnum > 0 " +
+                         $"WHERE k.ord <= i.indnkeyatts AND n.nspname {string.Format(PgUserSchemas, "n.nspname")} " +
+                         "ORDER BY 1, 2, 3, 8")
+                     .GroupBy(r => (Table: $"{r[0]}.{r[1]}", Index: (string)r[2])))
+            if (byName.TryGetValue(index.Key.Table, out var t) && t.Indexes != null)
+                t.Indexes.Add(new TableIndex
+                {
+                    Name = index.Key.Index,
+                    Unique = Convert.ToBoolean(index.First()[3]),
+                    Primary = Convert.ToBoolean(index.First()[4]),
+                    Partial = Convert.ToBoolean(index.First()[5]),
+                    Columns = index.Select(r => (string)r[6]).ToList()
+                });
+
+        // reltuples is the planner's estimate; -1 (PostgreSQL 14 on) means never vacuumed or analysed.
+        foreach (var row in Rows(conn,
+                     "SELECT n.nspname, c.relname, c.reltuples::bigint FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace " +
+                     $"WHERE c.relkind IN ('r', 'p') AND n.nspname {string.Format(PgUserSchemas, "n.nspname")}"))
+            if (byName.TryGetValue($"{row[0]}.{row[1]}", out var t) && Convert.ToInt64(row[2]) is var n and >= 0)
+                t.RowCount = n;
+
+        foreach (var row in Rows(conn,
+                     "SELECT n.nspname, c.relname, a.attname, d.description FROM pg_description d " +
+                     "JOIN pg_class c ON c.oid = d.objoid JOIN pg_namespace n ON n.oid = c.relnamespace " +
+                     "LEFT JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = d.objsubid AND d.objsubid > 0 " +
+                     $"WHERE d.classoid = 'pg_class'::regclass AND (d.objsubid = 0 OR a.attname IS NOT NULL) AND n.nspname {string.Format(PgUserSchemas, "n.nspname")}"))
+            Describe(byName, $"{row[0]}.{row[1]}", row[2] as string, row[3] as string);
+
         foreach (var fk in Rows(conn,
                          "SELECT c.conname, ns.nspname, cl.relname, a.attname, rns.nspname, rcl.relname, ra.attname, k.ord " +
                          "FROM pg_constraint c " +
@@ -177,6 +237,38 @@ public static class SchemaReader
             if (byName.TryGetValue(key.Key.Table, out var t))
                 AddKey(t, key.Select(r => (string)r[4]).ToList(), Convert.ToBoolean(key.First()[3]));
 
+        foreach (var t in schema.Tables.Where(t => !t.IsView)) t.Indexes = [];
+        foreach (var index in Rows(conn,
+                         "SELECT SCHEMA_NAME(t.schema_id), t.name, i.name, i.is_unique, i.is_primary_key, i.has_filter, c.name, ic.key_ordinal " +
+                         "FROM sys.indexes i JOIN sys.tables t ON t.object_id = i.object_id " +
+                         "JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.is_included_column = 0 AND ic.key_ordinal > 0 " +
+                         "JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id " +
+                         "WHERE i.type > 0 AND i.is_hypothetical = 0 AND t.is_ms_shipped = 0 ORDER BY 1, 2, 3, 8")
+                     .GroupBy(r => (Table: $"{r[0]}.{r[1]}", Index: (string)r[2])))
+            if (byName.TryGetValue(index.Key.Table, out var t) && t.Indexes != null)
+                t.Indexes.Add(new TableIndex
+                {
+                    Name = index.Key.Index,
+                    Unique = Convert.ToBoolean(index.First()[3]),
+                    Primary = Convert.ToBoolean(index.First()[4]),
+                    Partial = Convert.ToBoolean(index.First()[5]),
+                    Columns = index.Select(r => (string)r[6]).ToList()
+                });
+
+        // The heap or clustered index's partitions hold each row once.
+        foreach (var row in Rows(conn,
+                     "SELECT SCHEMA_NAME(t.schema_id), t.name, SUM(p.rows) FROM sys.partitions p JOIN sys.tables t ON t.object_id = p.object_id " +
+                     "WHERE p.index_id IN (0, 1) AND t.is_ms_shipped = 0 GROUP BY t.schema_id, t.name"))
+            if (byName.TryGetValue($"{row[0]}.{row[1]}", out var t))
+                t.RowCount = Convert.ToInt64(row[2]);
+
+        foreach (var row in Rows(conn,
+                     "SELECT SCHEMA_NAME(o.schema_id), o.name, c.name, CAST(ep.value AS nvarchar(max)) FROM sys.extended_properties ep " +
+                     "JOIN sys.objects o ON o.object_id = ep.major_id " +
+                     "LEFT JOIN sys.columns c ON c.object_id = ep.major_id AND c.column_id = ep.minor_id AND ep.minor_id > 0 " +
+                     "WHERE ep.class = 1 AND ep.name = 'MS_Description' AND (ep.minor_id = 0 OR c.name IS NOT NULL) AND o.type IN ('U', 'V') AND o.is_ms_shipped = 0"))
+            Describe(byName, $"{row[0]}.{row[1]}", row[2] as string, row[3] as string);
+
         foreach (var fk in Rows(conn,
                          "SELECT fk.name, SCHEMA_NAME(pt.schema_id), pt.name, pc.name, SCHEMA_NAME(rt.schema_id), rt.name, rc.name, fkc.constraint_column_id " +
                          "FROM sys.foreign_keys fk JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id " +
@@ -197,6 +289,14 @@ public static class SchemaReader
                 ToColumns = fk.Select(r => (string)r[6]).ToList()
             });
         }
+    }
+
+    /// <summary>Sets a table's description (no column) or a column's, from a catalogue's comments.</summary>
+    private static void Describe(Dictionary<string, Table> byName, string table, string? column, string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || !byName.TryGetValue(table, out var t)) return;
+        if (column == null) t.Description = text.Trim();
+        else if (t.Column(column) is { } c) c.Description = text.Trim();
     }
 
     /// <summary>A SQL Server type as people write it: nvarchar(50), varchar(max), decimal(10, 2).</summary>

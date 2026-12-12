@@ -165,7 +165,7 @@ P("The window opens empty, with a hint about where to start.");
 Img("start.png", "AVAERD when it starts: nothing open yet.");
 P("It has five parts:");
 Bullets([
-  "**The menu bar**: File, Edit, View, Database and Help (chapter 13 lists every item).",
+  "**The menu bar**: File, Edit, View, Database and Help (chapter 14 lists every item).",
   "**The table list** on the left: a filter box, the **Show All**, **Hide All** and **Only Neighbours** buttons, and a checkbox for every table and view.",
   "**The diagram** in the middle, on a grid you can pan and zoom.",
   "**The details panel** on the right: the columns, keys and relationships of the table you click.",
@@ -199,10 +199,28 @@ P("Choose the database file with **Choose File…**. **File › Open a SQLite Fi
 H2("What AVAERD reads, and what it needs");
 P("AVAERD reads the catalogue only: on SQL Server the `sys` views, on PostgreSQL `pg_catalog` and `information_schema`, on SQLite its `pragma` functions. It reads every schema the login can see. A login that can see the tables' definitions is enough; it never needs to read their rows, and it never changes anything.");
 Note("Reading even a large database (thousands of tables) takes a few catalogue queries, not one per table, so it is quick over a slow network too.");
+H2("Descriptions, indexes and row counts");
+P("Besides the tables, columns and keys, AVAERD reads three things that help explain a database, all from the catalogue:");
+TableOf(["", "SQL Server", "PostgreSQL", "SQLite"], [
+  ["Descriptions of tables and columns", "The `MS_Description` extended property (what SSMS's table designer writes)", "`COMMENT ON TABLE` and `COMMENT ON COLUMN`", "`--` comments inside the `CREATE TABLE` (below)"],
+  ["Indexes", "`sys.indexes`", "`pg_index`", "`pragma_index_list`"],
+  ["About how many rows", "`sys.partitions`", "`pg_class.reltuples`, the planner's estimate", "`sqlite_stat1`, written by `ANALYZE`"],
+], [2200, 2400, 2400, 2360]);
+P("Row counts come from the statistics the database keeps for its query planner, never from counting rows, so they are approximate and cost nothing to read. A PostgreSQL table that has never been analysed, and a SQLite database that has never run `ANALYZE`, have no count, and none is shown.");
+P("SQLite has no place for descriptions, but it keeps each table's `CREATE TABLE` exactly as it was written, comments included. A comment on the `CREATE TABLE` line describes the table; one at the end of a column's line describes that column; comment lines between columns describe the column that follows:");
+Code([
+  "CREATE TABLE orders ( -- One row per checkout; its lines are in order_lines.",
+  "    order_id    INTEGER PRIMARY KEY,",
+  "    employee_id INTEGER, -- Who took a phone order; empty for web orders.",
+  "    -- new, paid, shipped, delivered or cancelled.",
+  "    status      TEXT NOT NULL",
+  ");",
+]);
 
 H1("Reading the diagram");
 P("Each table is a box. Its header shows the table's name (with its schema when the database has more than one), coloured by schema, so tables in `sales` and `hr` are told apart at a glance. Views have a grey header and an italic name.");
 Img("export-png.png", "The sample shop as a diagram (the PNG export, at the print look).");
+P("When the database's statistics say how many rows a table has, the right of its header shows it, shortened: \"~392K rows\". **View › Show Row Counts** turns them off (a saved diagram remembers the choice).");
 H2("Inside a box");
 TableOf(["Mark", "Meaning"], [
   ["**PK**", "The column is in the primary key. Its name is bold."],
@@ -240,10 +258,12 @@ P("Where several lines share a gap, point at the part of the line nearest its ch
 
 H1("Exploring a schema");
 H2("Choosing a table");
-P("Click a table in the diagram, or in the list on the left. Its box is outlined, the lines to and from it light up in orange, and the tables it joins are outlined too. The details panel shows its columns, unique keys, the tables it refers to and the tables that refer to it.");
+P("Click a table in the diagram, or in the list on the left. Its box is outlined, the lines to and from it light up in orange, and the tables it joins are outlined too. The details panel shows its description and approximate row count, its columns (each with its description under it, when the database has one), its unique keys and indexes, the tables it refers to and the tables that refer to it.");
 Img("selected-close-canvas.png", "orders chosen: its relationships lit up.");
 Img("details.png", "The details panel for orders.", 2.6);
 P("Each relationship in the details panel is a button: click one to go to that table. Click the diagram's background to choose nothing.");
+P("Without choosing anything, rest the pointer on a column the database describes, or on the header of a table it describes, and after a moment a tip shows the description, with the column's type and whether it may be empty:");
+Img("column-tip-canvas.png", "The pointer on orders.employee_id.", 4.6);
 H2("Moving around");
 TableOf(["To", "Do this"], [
   ["Move a table", "Drag it. Tables snap to a 10-unit grid, so lines stay straight when boxes are lined up."],
@@ -356,6 +376,29 @@ Bullets([
   "**Copy SQL** puts it on the clipboard, to paste into a query and add the columns you want.",
 ]);
 
+H1("Checking schema health");
+P("**Database › Check Schema Health…** (Ctrl+Shift+H) looks through the schema for the things that make databases slow, inconsistent or hard to follow, and lists them, warnings first. It reads only what AVAERD has already read from the catalogue, so it is instant and touches nothing.");
+Img("health.png", "The health check on the sample shop, with an unindexed foreign key chosen.", 5.6);
+H2("What it checks");
+TableOf(["Code", "Finds", "Why it matters, and what to do"], [
+  ["AV001 warning", "A table with no primary key", "Rows can't be told apart reliably, and replication, many tools and ORMs need a key. Declare one; when a unique key already exists, AVAERD names it."],
+  ["AV002 warning", "A foreign key with no index", "Joining from the parent, and deleting or changing a parent row, must scan the whole child table. Add an index that starts with the key's columns. An index whose first columns are the key's, in any order, counts; a partial (filtered) index doesn't."],
+  ["AV003 warning", "A key whose type differs from the column it refers to", "Every join converts one side, which can stop an index being used, and some values may not fit. Make the types the same."],
+  ["AV004 warning", "An implied relationship to a column that isn't unique", "It can't become a real foreign key until the column is declared unique (Script Real Keys from Implied adds that)."],
+  ["AV005 note", "Two indexes on the same columns", "One is enough; each slows every insert, update and delete. Drop one."],
+  ["AV006 note", "A foreign key that may be empty", "A child row needn't have a parent. Often intended (an order taken on the web has no salesperson); if not, make the column NOT NULL."],
+  ["AV007 note", "A table with no relationships", "Nothing refers to it and it refers to nothing: a lookup kept somewhere else, a log, a staging table, or left over."],
+  ["AV008 note", "One column name spelt several ways", "`MemberId`, `member_id` and `MEMBERID` are usually one idea written by different hands. One spelling makes the schema easier to search and join."],
+], [1500, 2600, 5260]);
+P("Implied relationships are checked like declared ones while they are shown (Ctrl+I), so an implied key with no index is listed too; hide them to check declared keys only.");
+H2("Using the report");
+Bullets([
+  "Click a finding to show its table: it is chosen and scrolled into view, unhidden (and the filter cleared) if need be. The window stays open beside the diagram while you look.",
+  "Show **Warnings only** or **Notes only**, or type in the filter box to list only findings whose table, column, code or text contains it.",
+  "**Copy** puts the report on the clipboard as Markdown, and **Save…** writes it to a `.md` file, grouped by check, for a ticket or a review.",
+]);
+Note("A diagram saved by AVAERD 0.2 or earlier doesn't hold indexes, so AV002 and AV005 can't be checked and the report says so. Database › Refresh Schema (F5) reads them.");
+
 H1("Saving diagrams");
 P("**File › Save Diagram** (Ctrl+S) and **Save Diagram As…** (Ctrl+Shift+S) write an `.erd` file: the table positions you chose, the hidden tables, the View options, and a copy of the schema. **File › Open Diagram…** (Ctrl+O) opens one, without needing the database.");
 Bullets([
@@ -392,14 +435,21 @@ H2("Markdown data dictionary");
 Code([
   "## main.orders",
   "",
-  "| Column | Type | Null | Key | References |",
-  "|---|---|---|---|---|",
-  "| order_id | INTEGER | no | PK |  |",
-  "| customer_id | INTEGER | no | FK | main.customers.customer_id |",
-  "| employee_id | INTEGER | yes | FK | main.employees.employee_id |",
+  "One row per checkout; its lines are in order_lines.",
+  "",
+  "About 391,520 rows.",
+  "",
+  "| Column | Type | Null | Key | References | Description |",
+  "|---|---|---|---|---|---|",
+  "| order_id | INTEGER | no | PK |  |  |",
+  "| customer_id | INTEGER | no | FK | main.customers.customer_id |  |",
+  "| employee_id | INTEGER | yes | FK | main.employees.employee_id | Who took a phone order; empty for web orders. |",
+  "",
+  "Indexes: PRIMARY KEY (order_id) primary key; ix_orders_customer (customer_id).",
   "",
   "Referred to by: main.order_lines (order_id); main.payments (order_id); …",
 ]);
+P("The dictionary gives each table's description, row count and indexes, and adds a Description column when any of its columns has one. In Mermaid, a column's description becomes its attribute comment.");
 Note("Exports always use the white print look, whatever theme the window is in, so diagrams look the same in every document.");
 
 H1("Themes");
@@ -441,9 +491,10 @@ TableOf(["Tool", "What it does"], [
   ["`open_file`", "Opens a SQLite file or a saved `.erd` diagram from the working folder."],
   ["`schema_overview`", "Counts, the most-referred-to tables, tables without a primary key or any relationship, and the implied relationships."],
   ["`list_tables`", "Tables and views, optionally only those whose table or column names contain some text."],
-  ["`describe_table`", "A table's columns, keys, unique keys, and its relationships in and out."],
+  ["`describe_table`", "A table's description and approximate row count, its columns (with descriptions), keys, unique keys, indexes, and its relationships in and out."],
   ["`list_relationships`", "Every relationship (or one table's), with its cardinality and whether it is declared."],
   ["`find_join_path`", "How two tables join, and the SQL."],
+  ["`check_health`", "The schema health report (chapter 9), as Markdown."],
   ["`get_mermaid`", "A Mermaid diagram of some or all of the tables, to show inline."],
   ["`export_diagram`", "Writes `.svg`, `.mmd`, `.md` or `.erd` for some or all of the tables into the working folder."],
 ], [2300, 7060]);
@@ -453,6 +504,7 @@ Bullets([
   "\"Open samples/legacy.db and tell me which tables are the heart of this schema.\"",
   "\"Which tables have no primary key, and which foreign keys look missing?\"",
   "\"How do I join shipment_items to regions? Give me the SQL.\"",
+  "\"Check the schema's health and write the CREATE INDEX statements for the unindexed foreign keys.\"",
   "\"Draw the orders table and its neighbours as a Mermaid diagram.\"",
   "\"Write a data dictionary of the whole database to docs/schema.md.\"",
 ]);
@@ -462,8 +514,8 @@ TableOf(["Menu", "Item", "Shortcut", "What it does"], [
   ["File", "Connect to a Database…", "Ctrl+Shift+O", "SQL Server, PostgreSQL or SQLite (chapter 4)."],
   ["File", "Open a SQLite File…", "", "Open a SQLite database directly, read-only."],
   ["File", "Open Diagram…", "Ctrl+O", "Open a saved `.erd` diagram."],
-  ["File", "Save Diagram / Save Diagram As…", "Ctrl+S / Ctrl+Shift+S", "Save the diagram (chapter 9)."],
-  ["File", "Export › SVG, PNG, Mermaid, Markdown", "", "Export the shown tables (chapter 10)."],
+  ["File", "Save Diagram / Save Diagram As…", "Ctrl+S / Ctrl+Shift+S", "Save the diagram (chapter 10)."],
+  ["File", "Export › SVG, PNG, Mermaid, Markdown", "", "Export the shown tables (chapter 11)."],
   ["File", "Copy as Mermaid", "", "Mermaid text to the clipboard."],
   ["File", "Exit", "", "Close the application."],
   ["Edit", "Undo / Redo", "Ctrl+Z / Ctrl+Y", "Undo or redo a change to the layout or options."],
@@ -472,12 +524,14 @@ TableOf(["Menu", "Item", "Shortcut", "What it does"], [
   ["View", "Zoom to Fit / In / Out / Actual Size", "Ctrl+0 / Ctrl+= / Ctrl+− / Ctrl+1", "Zoom."],
   ["View", "All Columns / Keys Only / Table Names Only", "", "The level of detail."],
   ["View", "Show Column Types", "", "Types on or off."],
+  ["View", "Show Row Counts", "", "Approximate row counts in the headers on or off."],
   ["View", "Show Implied Relationships", "Ctrl+I", "Implied relationships on or off (chapter 7)."],
   ["View", "Review Implied Relationships…", "Ctrl+Shift+I", "Keep or turn down each implied relationship (chapter 7)."],
   ["View", "Implied Relationship Colour", "", "Green, purple, magenta, blue or red."],
-  ["View", "Theme", "", "System or one of sixteen palettes (chapter 11)."],
+  ["View", "Theme", "", "System or one of sixteen palettes (chapter 12)."],
   ["Database", "Refresh Schema", "F5", "Read the database again, keeping the layout."],
   ["Database", "Find a Join Path…", "Ctrl+J", "Joins between two tables, as SQL (chapter 8)."],
+  ["Database", "Check Schema Health…", "Ctrl+Shift+H", "Missing keys and indexes, mismatched types and more (chapter 9)."],
   ["Database", "Script Real Keys from Implied…", "", "The kept implied relationships as foreign keys, to save as .sql (chapter 7)."],
   ["Help", "Reading the Diagram", "", "What the boxes, marks and lines mean."],
   ["Help", "AI Agents (MCP)", "", "How to connect an AI agent."],
@@ -490,6 +544,7 @@ TableOf(["Action", "Result"], [
   ["Drag the background", "Pan."],
   ["Mouse wheel", "Zoom about the pointer."],
   ["Rest the pointer on a line", "Light it up and show a tip: the tables and columns it joins, declared or implied, and its cardinality."],
+  ["Rest the pointer on a described table or column", "Show its description in a tip."],
   ["Click a relationship in the details panel", "Go to the table at its other end."],
 ], [3000, 6360]);
 Img("about.png", "Help › About AVAERD: the diagram at the top is drawn live, in the current theme.", 5.2);
@@ -498,7 +553,7 @@ H1("The command line");
 TableOf(["Command", "What it does"], [
   ["`AVAERD`", "Start with nothing open."],
   ["`AVAERD FILE`", "Open a saved diagram (`.erd`) or a SQLite database straight away."],
-  ["`AVAERD --mcp [--root FOLDER]`", "Run as an MCP server on standard input and output, with no window (chapter 12)."],
+  ["`AVAERD --mcp [--root FOLDER]`", "Run as an MCP server on standard input and output, with no window (chapter 13)."],
   ["`AVAERD --mcp --help`", "Show the server's options."],
 ], [3400, 5960]);
 P("Settings (the theme and the implied relationships' colour) are kept in `settings.json` in the AVAERD folder of your user settings: `%APPDATA%\\AVAERD` on Windows, `~/.config/AVAERD` on Linux, `~/Library/Application Support/AVAERD` on macOS.");
@@ -510,6 +565,10 @@ H3("A relationship I expected isn't implied.");
 P("Check that the column's type fits the key's (a text `MEMBERID` won't match a whole-number `MEMBER.ID`), that only one table fits its name, and that the name has a key ending. If two tables fit equally well, AVAERD leaves it out rather than guess.");
 H3("An implied relationship is wrong.");
 P("Turn it down: View › Review Implied Relationships (Ctrl+Shift+I), untick it, and click Keep Ticked. It is left out of the diagram, exports, join paths and the key script, and the diagram remembers.");
+H3("A table shows no row count.");
+P("Row counts come from the database's statistics, never from counting. Run `ANALYZE` (SQLite, PostgreSQL) and refresh (F5). Views never have one.");
+H3("The health check lists a foreign key I've indexed.");
+P("The index must start with the key's columns: an index on (`created_at`, `customer_id`) doesn't help find rows by `customer_id`. Partial (filtered) indexes don't count, since they cover only some rows.");
 H3("Refresh asks for a password.");
 P("Passwords are never saved with a diagram, so refreshing a diagram that was opened from a file asks for it again.");
 H3("Can it change my database?");

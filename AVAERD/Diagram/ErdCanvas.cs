@@ -106,8 +106,9 @@ public sealed class ErdCanvas : Control
     // Fitted to the view and not zoomed or panned since: keep fitting as the view changes size.
     private bool _fitted;
 
-    // The relationship line under the pointer, and the wait before its tip shows.
+    // The relationship line under the pointer (or the described table or column), and the wait before its tip shows.
     private Relationship? _hover;
+    private (Table Table, Column? Column)? _hoverItem;
     private readonly DispatcherTimer _tipTimer = new() { Interval = TimeSpan.FromMilliseconds(350) };
 
     /// <summary>How near the pointer must be to a line, in screen pixels, to be on it.</summary>
@@ -137,6 +138,9 @@ public sealed class ErdCanvas : Control
     /// <summary>The relationship whose line is under the pointer, or null.</summary>
     public Relationship? Hovered => _hover;
 
+    /// <summary>The table, or table and column, under the pointer when it has a description to show; or null.</summary>
+    public (Table Table, Column? Column)? HoveredItem => _hoverItem;
+
     public ErdDiagram? Diagram
     {
         get => _diagram;
@@ -145,6 +149,7 @@ public sealed class ErdCanvas : Control
             _diagram = value;
             _selected = null;
             _hover = null;
+            _hoverItem = null;
             HideTip();
             Invalidate();
         }
@@ -282,7 +287,7 @@ public sealed class ErdCanvas : Control
     protected override void OnPointerExited(PointerEventArgs e)
     {
         base.OnPointerExited(e);
-        SetHover(null);
+        SetHover(null, null);
     }
 
     /// <summary>Finds the line under a point in the view, lights it up and starts the wait for its tip.</summary>
@@ -291,25 +296,39 @@ public sealed class ErdCanvas : Control
         if (_diagram == null) return;
         _scene ??= Scene.Build(_diagram, _selected, _colours, _hover);
         var at = ToDiagram(screen);
-        SetHover(_scene.LinkAt(at.X, at.Y, LinkReach / _zoom));
+        if (_scene.LinkAt(at.X, at.Y, LinkReach / _zoom) is { } link)
+        {
+            SetHover(link, null);
+            return;
+        }
+        // A table or column with a description from the database says it on hover.
+        var item = _diagram.ItemAt(at.X, at.Y);
+        if (item is { } i && (i.Column != null ? i.Column.Description : i.Table.Description) is not { Length: > 0 }) item = null;
+        SetHover(null, item);
     }
 
-    private void SetHover(Relationship? r)
+    private void SetHover(Relationship? r, (Table Table, Column? Column)? item)
     {
-        if (ReferenceEquals(r, _hover)) return;
+        if (ReferenceEquals(r, _hover) && ReferenceEquals(item?.Table, _hoverItem?.Table) && ReferenceEquals(item?.Column, _hoverItem?.Column)) return;
+        var lineChanged = !ReferenceEquals(r, _hover);
         _hover = r;
+        _hoverItem = item;
         HideTip();
         Cursor = r != null ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
-        if (r != null) _tipTimer.Start();
-        Invalidate();
+        if (r != null || item != null) _tipTimer.Start();
+        if (lineChanged) Invalidate();
     }
 
     /// <summary>Shows the hovered line's tip now (after the wait, or straight away from tests).</summary>
     public void ShowTip()
     {
         _tipTimer.Stop();
-        if (_hover == null || _diagram == null) return;
-        ToolTip.SetTip(this, TipContent(LinkTip.For(_diagram.Schema, _hover), _hover.Inferred ? _diagram.ImpliedColour : null));
+        if (_diagram == null) return;
+        if (_hover != null)
+            ToolTip.SetTip(this, TipContent(LinkTip.For(_diagram.Schema, _hover), _hover.Inferred ? _diagram.ImpliedColour : null));
+        else if (_hoverItem is { } item)
+            ToolTip.SetTip(this, ItemTipContent(item.Table, item.Column));
+        else return;
         ToolTip.SetIsOpen(this, true);
     }
 
@@ -333,6 +352,18 @@ public sealed class ErdCanvas : Control
         panel.Children.Add(new TextBlock { Text = tip.Cardinality, TextWrapping = TextWrapping.Wrap, Opacity = 0.8 });
         if (tip.Warning != null)
             panel.Children.Add(new TextBlock { Text = "⚠ " + tip.Warning, TextWrapping = TextWrapping.Wrap, Foreground = new ImmutableSolidColorBrush(Color.Parse("#e67700")) });
+        return panel;
+    }
+
+    private static Control ItemTipContent(Table t, Column? c)
+    {
+        var panel = new StackPanel { Spacing = 2, MaxWidth = 440 };
+        panel.Children.Add(new TextBlock { Text = c != null ? $"{Metrics.TitleText(t)}.{c.Name}" : Metrics.TitleText(t), FontWeight = FontWeight.Bold });
+        var facts = c != null
+            ? c.Type + (c.Nullable ? ", may be empty" : ", required") + (c.PrimaryKey ? ", primary key" : "")
+            : (t.IsView ? "View" : "Table") + $" · {t.Columns.Count} columns" + (t.RowCount is { } n ? $" · about {n:N0} rows" : "");
+        panel.Children.Add(new TextBlock { Text = facts, Opacity = 0.75, FontSize = 12 });
+        panel.Children.Add(new TextBlock { Text = c != null ? c.Description : t.Description, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
         return panel;
     }
 

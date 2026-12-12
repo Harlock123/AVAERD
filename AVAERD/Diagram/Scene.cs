@@ -82,6 +82,8 @@ public sealed class Scene
                 new RectPrim(new Box(box.X, box.Y + Metrics.HeaderHeight - 6, box.W, 6), header, null),
                 new TextPrim(box.X + Metrics.PadX, box.Y + Metrics.HeaderHeight / 2 + 4.5, Metrics.TitleText(t), "#ffffff", Metrics.TitleSize, Bold: true, Italic: t.IsView),
             };
+            if (d.ShowRowCounts && Metrics.RowsText(t) is { Length: > 0 } rows)
+                prims.Add(new TextPrim(box.Right - Metrics.PadX, box.Y + Metrics.HeaderHeight / 2 + 4, rows, "#ffffff", Metrics.RowsSize, Anchor: "end", Italic: true));
             var columns = d.ShownColumns(t);
             var marks = d.KeyMarks(t);
             for (var i = 0; i < columns.Count; i++)

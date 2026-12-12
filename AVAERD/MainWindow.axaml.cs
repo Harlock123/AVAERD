@@ -191,6 +191,7 @@ public partial class MainWindow : Window
         mnuKeysOnly.IsChecked = diagram.Detail == Detail.KeysOnly;
         mnuNameOnly.IsChecked = diagram.Detail == Detail.NameOnly;
         mnuShowTypes.IsChecked = diagram.ShowTypes;
+        mnuShowRowCounts.IsChecked = diagram.ShowRowCounts;
         mnuShowLikely.IsChecked = diagram.ShowLikely;
         UpdateImpliedMenus();
         FillTables();
@@ -356,6 +357,7 @@ public partial class MainWindow : Window
         mnuKeysOnly.IsChecked = _diagram.Detail == Detail.KeysOnly;
         mnuNameOnly.IsChecked = _diagram.Detail == Detail.NameOnly;
         mnuShowTypes.IsChecked = _diagram.ShowTypes;
+        mnuShowRowCounts.IsChecked = _diagram.ShowRowCounts;
         mnuShowLikely.IsChecked = _diagram.ShowLikely;
         Changed();
         Status($"{verb} a change.");
@@ -400,6 +402,14 @@ public partial class MainWindow : Window
         if (_diagram == null) return;
         Checkpoint();
         _diagram.ShowTypes = mnuShowTypes.IsChecked;
+        Changed();
+    }
+
+    private void ShowRowCounts_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_diagram == null) return;
+        Checkpoint();
+        _diagram.ShowRowCounts = mnuShowRowCounts.IsChecked;
         Changed();
     }
 
@@ -625,33 +635,61 @@ public partial class MainWindow : Window
         pnlDetails.Children.Add(new SelectableTextBlock { Text = table.FullName, FontSize = 18, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
         pnlDetails.Children.Add(new TextBlock
         {
-            Text = (table.IsView ? "View" : "Table") + $" · {table.Columns.Count} columns" + (!table.IsView && !table.Columns.Any(c => c.PrimaryKey) ? " · no primary key" : ""),
+            Text = (table.IsView ? "View" : "Table") + $" · {table.Columns.Count} columns" + (table.RowCount is { } rows ? $" · about {rows:N0} rows" : "") +
+                   (!table.IsView && !table.Columns.Any(c => c.PrimaryKey) ? " · no primary key" : ""),
             Opacity = 0.7,
             FontSize = 12,
+            TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 6)
         });
+        if (table.Description is { Length: > 0 } about)
+            pnlDetails.Children.Add(new SelectableTextBlock { Text = about, TextWrapping = TextWrapping.Wrap, FontSize = 13, FontStyle = FontStyle.Italic, Margin = new Thickness(0, 0, 0, 8) });
 
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), Margin = new Thickness(0, 0, 0, 8) };
         var marks = _diagram.KeyMarks(table);
-        for (var i = 0; i < table.Columns.Count; i++)
+        var row = 0;
+        foreach (var c in table.Columns)
         {
-            var c = table.Columns[i];
             grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             var mark = marks.TryGetValue(c.Name, out var m) ? m : ("", KeyKind.Primary);
-            AddCell(grid, i, 0, mark.Item1, 11, mark.Item2 switch
+            AddCell(grid, row, 0, mark.Item1, 11, mark.Item2 switch
             {
                 KeyKind.Primary => Look.Value,
                 KeyKind.Foreign => Look.Link,
                 _ => new ImmutableSolidColorBrush(Color.Parse(_settings.ImpliedColour))
             }, FontWeight.Bold);
-            AddCell(grid, i, 1, c.Name, 13, null, c.PrimaryKey ? FontWeight.SemiBold : FontWeight.Normal);
-            AddCell(grid, i, 2, c.Type + (c.Nullable ? " null" : ""), 11, Look.Dim, FontWeight.Normal);
+            AddCell(grid, row, 1, c.Name, 13, null, c.PrimaryKey ? FontWeight.SemiBold : FontWeight.Normal);
+            AddCell(grid, row, 2, c.Type + (c.Nullable ? " null" : ""), 11, Look.Dim, FontWeight.Normal);
+            row++;
+            // The column's description, under its name.
+            if (c.Description is { Length: > 0 } note)
+            {
+                grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+                var text = new SelectableTextBlock { Text = note, FontSize = 11, Foreground = Look.Dim, TextWrapping = TextWrapping.Wrap, FontStyle = FontStyle.Italic, Margin = new Thickness(0, 0, 8, 3) };
+                Grid.SetRow(text, row++);
+                Grid.SetColumn(text, 1);
+                Grid.SetColumnSpan(text, 2);
+                grid.Children.Add(text);
+            }
         }
         pnlDetails.Children.Add(grid);
 
         var unique = table.UniqueKeys.Where(k => !k.All(c => table.Column(c)?.PrimaryKey == true)).ToList();
         if (unique.Count > 0)
             pnlDetails.Children.Add(new TextBlock { Text = "Unique: " + string.Join("; ", unique.Select(k => string.Join(", ", k))), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) });
+
+        if (table.Indexes is { Count: > 0 } indexes)
+        {
+            pnlDetails.Children.Add(new TextBlock { Text = "Indexes", FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 0, 0, 2) });
+            foreach (var index in indexes)
+                pnlDetails.Children.Add(new SelectableTextBlock
+                {
+                    Text = $"{index.Name}: {string.Join(", ", index.Columns)}" +
+                           (index.Primary ? "  (primary key)" : index.Unique ? "  (unique)" : "") + (index.Partial ? "  (partial)" : ""),
+                    FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(6, 1, 0, 1)
+                });
+            pnlDetails.Children.Add(new Border { Height = 6 });
+        }
 
         var outgoing = s.Relationships.Where(r => (_diagram.ShowLikely || !r.Inferred) && r.FromTable.Equals(table.FullName, StringComparison.OrdinalIgnoreCase)).ToList();
         var incoming = s.Relationships.Where(r => (_diagram.ShowLikely || !r.Inferred) && r.ToTable.Equals(table.FullName, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -701,6 +739,31 @@ public partial class MainWindow : Window
     }
 
     // ---------- Join paths and help ----------
+
+    private HealthWindow? _health;
+
+    /// <summary>Database › Check Schema Health: a window beside this one; clicking a finding shows its table.</summary>
+    private void Health_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_diagram == null) return;
+        _health?.Close();
+        _health = new HealthWindow(_diagram, GoTo);
+        _health.Closed += (_, _) => _health = null;
+        _health.Show(this);
+    }
+
+    /// <summary>Shows a table: unhides it if need be, chooses it and scrolls it into view.</summary>
+    private void GoTo(string table)
+    {
+        if (_diagram == null || _diagram.Schema.Find(table) is not { } t) return;
+        if (!_diagram.IsVisible(t.FullName))
+        {
+            if (_diagram.Filter != null) txtFilter.Text = "";
+            if (_diagram.Hidden.Remove(t.FullName)) Changed();
+        }
+        canvas.Selected = t.FullName;
+        canvas.CenterOn(t.FullName);
+    }
 
     private async void JoinPath_Click(object? sender, RoutedEventArgs e)
     {

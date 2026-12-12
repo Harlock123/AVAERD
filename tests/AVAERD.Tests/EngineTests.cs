@@ -31,6 +31,11 @@ public class EngineTests
             $"CREATE TABLE {s}.returns (return_id int PRIMARY KEY, line_no int NOT NULL, order_id int NOT NULL, CONSTRAINT fk_return_line FOREIGN KEY (order_id, line_no) REFERENCES {s}.order_lines (order_id, line_no))",
             $"CREATE TABLE {s}.notes (note_id int PRIMARY KEY, order_id int)",
             $"CREATE VIEW {s}.order_view AS SELECT order_id FROM {s}.orders",
+            $"COMMENT ON TABLE {s}.customers IS 'People who order.'",
+            $"COMMENT ON COLUMN {s}.customers.email IS 'Where receipts go.'",
+            $"CREATE INDEX ix_orders_customer ON {s}.orders (customer_id)",
+            $"INSERT INTO {s}.customers (email, name) VALUES ('a@example.com', 'A'), ('b@example.com', 'B'), ('c@example.com', 'C')",
+            $"ANALYZE {s}.customers",
         ]);
         try
         {
@@ -63,6 +68,10 @@ public class EngineTests
                 "CREATE TABLE dbo.returns (return_id int PRIMARY KEY, line_no int NOT NULL, order_id int NOT NULL, CONSTRAINT fk_return_line FOREIGN KEY (order_id, line_no) REFERENCES dbo.order_lines (order_id, line_no))",
                 "CREATE TABLE dbo.notes (note_id int PRIMARY KEY, order_id int)",
                 "CREATE VIEW dbo.order_view AS SELECT order_id FROM dbo.orders",
+                "EXEC sp_addextendedproperty 'MS_Description', 'People who order.', 'SCHEMA', 'dbo', 'TABLE', 'customers'",
+                "EXEC sp_addextendedproperty 'MS_Description', 'Where receipts go.', 'SCHEMA', 'dbo', 'TABLE', 'customers', 'COLUMN', 'email'",
+                "CREATE INDEX ix_orders_customer ON dbo.orders (customer_id)",
+                "INSERT INTO dbo.customers (email, name) VALUES ('a@example.com', 'A'), ('b@example.com', 'B'), ('c@example.com', 'C')",
             ]);
             Check(SchemaReader.Read(DbEngine.SqlServer, cs), "dbo", "hr", "decimal(10, 2)", "nvarchar(200)");
             ScriptsRealKeys(DbEngine.SqlServer, cs, "dbo");
@@ -105,6 +114,22 @@ public class EngineTests
         var likely = Assert.Single(rels, r => r.Inferred);
         Assert.Equal($"{s}.notes", likely.FromTable);
         Assert.Equal($"{s}.orders", likely.ToTable);
+
+        // Descriptions, indexes and row counts (from statistics).
+        Assert.Equal("People who order.", customers.Description);
+        Assert.Equal("Where receipts go.", customers.Column("email")!.Description);
+        Assert.Null(customers.Column("name")!.Description);
+        Assert.Equal(3, customers.RowCount);
+        var orders = all.Get($"{s}.orders");
+        Assert.Contains(orders.Indexes!, i => i.Name == "ix_orders_customer" && i.Columns.SequenceEqual(["customer_id"]) && !i.Unique);
+        Assert.Contains(orders.Indexes!, i => i.Primary && i.Columns.SequenceEqual(["order_id"]));
+        Assert.Contains(customers.Indexes!, i => i.Unique && !i.Primary && i.Columns.SequenceEqual(["email"]));
+        Assert.Contains(all.Get($"{s}.order_lines").Indexes!, i => i.Primary && i.Columns.SequenceEqual(["order_id", "line_no"]));
+        Assert.Null(all.Get($"{s}.order_view").Indexes);
+        var health = HealthCheck.Run(all, all.Relationships.Where(r => r.FromTable.StartsWith(s + ".")));
+        Assert.Contains(health, f => f.Code == "AV002" && f.Table == $"{s}.orders" && f.Column == "rep_id");
+        Assert.DoesNotContain(health, f => f.Code == "AV002" && f.Table == $"{s}.orders" && f.Column == "customer_id");
+        Assert.DoesNotContain(health, f => f.Code == "AV002" && f.Table == $"{s}.order_lines");
     }
 
     /// <summary>

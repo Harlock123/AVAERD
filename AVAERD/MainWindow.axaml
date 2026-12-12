@@ -44,6 +44,7 @@
                 <MenuItem x:Name="mnuNameOnly" Header="Table _Names Only" ToggleType="Radio" GroupName="detail" Click="Detail_Click" Tag="NameOnly" />
                 <Separator />
                 <MenuItem x:Name="mnuShowTypes" Header="Show Column _Types" ToggleType="CheckBox" IsChecked="True" Click="ShowTypes_Click" />
+                <MenuItem x:Name="mnuShowRowCounts" Header="Show Row C_ounts" ToggleType="CheckBox" IsChecked="True" Click="ShowRowCounts_Click" />
                 <MenuItem x:Name="mnuShowLikely" Header="Show _Implied Relationships (not declared)" InputGesture="Ctrl+I" HotKey="Ctrl+I" ToggleType="CheckBox" Click="ShowLikely_Click" />
                 <MenuItem x:Name="mnuReviewImplied" Header="_Review Implied Relationships…" InputGesture="Ctrl+Shift+I" HotKey="Ctrl+Shift+I" Click="ReviewImplied_Click" IsEnabled="False" />
                 <MenuItem x:Name="mnuImpliedColour" Header="Implied Relationship _Colour" />
@@ -53,6 +54,7 @@
             <MenuItem Header="_Database">
                 <MenuItem Header="_Refresh Schema" InputGesture="F5" HotKey="F5" Click="Refresh_Click" />
                 <MenuItem Header="Find a _Join Path…" InputGesture="Ctrl+J" HotKey="Ctrl+J" Click="JoinPath_Click" />
+                <MenuItem x:Name="mnuHealth" Header="Check Schema _Health…" InputGesture="Ctrl+Shift+H" HotKey="Ctrl+Shift+H" Click="Health_Click" />
                 <Separator />
                 <MenuItem x:Name="mnuScriptKeys" Header="_Script Real Keys from Implied…" Click="ScriptKeys_Click" IsEnabled="False" />
             </MenuItem>

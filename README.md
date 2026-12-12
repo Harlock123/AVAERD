@@ -16,8 +16,11 @@ executable, and doubles as an MCP server so an AI agent can read and explain a s
 ### Reads the schema, never the data
 
 SQL Server (`sys.*`), PostgreSQL (`pg_catalog`, `information_schema`) and SQLite (`pragma_*`): tables, views,
-columns, primary and unique keys and foreign keys, composite ones included, in a few catalogue queries. It never
-reads rows, opens SQLite files read-only, and never saves a password. *File › Connect to a Database*
+columns, primary and unique keys and foreign keys, composite ones included, in a few catalogue queries. It also
+reads each table's indexes, the descriptions the database keeps for tables and columns (`MS_Description` on SQL
+Server, `COMMENT ON` in PostgreSQL, `--` comments inside a SQLite `CREATE TABLE`), and about how many rows each table
+has, from the database's statistics (`sys.partitions`, `pg_class.reltuples`, SQLite's `sqlite_stat1` after
+`ANALYZE`). It never reads rows, opens SQLite files read-only, and never saves a password. *File › Connect to a Database*
 (Ctrl+Shift+O) builds the connection string for each engine: for SQL Server it can browse the network for servers
 and offers Windows or SQL authentication; **Refresh** lists the databases on the server.
 
@@ -31,14 +34,17 @@ Each table is a box with its columns, types and keys (PK, FK, PF for both, UK fo
 to, and IK, in the implied colour, for a column an implied relationship refers to that isn't declared a key); nullable columns in italics, views in
 grey, and a header colour per schema. Cardinality comes from the keys themselves: a crow's foot for many, a bar for
 one-to-one (the child's key is unique), two bars for exactly one parent, a circle and a bar when the key may be
-empty. *Help › Reading the Diagram* explains it in the window.
+empty. Each header shows the table's approximate row count ("~392K rows") when the statistics give one; *View › Show
+Row Counts* turns them off. *Help › Reading the Diagram* explains it in the window.
 
 ![The sample shop as a diagram](docs/manual/images/export-png.png)
 
 ### Explore
 
 Click a table to light up its relationships and see its columns, unique keys, what it refers to and what refers to
-it; click a relationship to go there. Drag tables (they snap to a grid), pan, and zoom about the pointer.
+it; click a relationship to go there. Drag tables (they snap to a grid), pan, and zoom about the pointer. The
+details panel also shows the table's description and row count, each column's description under its name, and the
+table's indexes.
 
 Rest the pointer on a line, declared or implied, and it lights up and a tip says what it joins: the two tables,
 each child column paired with the parent column it refers to, whether the key is declared (with its name) or
@@ -46,6 +52,10 @@ implied, its cardinality, and, for an implied one, whether the two columns' type
 text as each line's title, so a browser shows it on hover too.
 
 ![Hovering over the line from MEMBER_ADDRESS to MEMBER](docs/manual/images/link-tip-canvas.png)
+
+Rest it on a table's header or a column the database describes and a tip shows the description:
+
+![Hovering over orders.employee_id](docs/manual/images/column-tip-canvas.png)
 
 | Choosing a table | Its details |
 |---|---|
@@ -129,6 +139,28 @@ existing table, it lists the clauses to rebuild each table with. AVAERD never ru
 |---|---|
 | ![Reviewing implied relationships, one unticked](docs/manual/images/review-implied.png) | ![The key script, coloured, with its notes](docs/manual/images/script-keys.png) |
 
+### Schema health
+
+*Database › Check Schema Health* (Ctrl+Shift+H) checks the schema for what makes databases slow, inconsistent or
+hard to follow, warnings first. Click a finding to show its table in the diagram (the window stays open beside it);
+filter by table, column or code, or show only warnings or only notes; copy or save the report as Markdown.
+
+| Code | Finds | |
+|---|---|---|
+| AV001 | A table with no primary key | Warning |
+| AV002 | A foreign key (or implied relationship) with no index starting with its columns | Warning |
+| AV003 | A key whose type differs from the column it refers to | Warning |
+| AV004 | An implied relationship to a column that isn't unique | Warning |
+| AV005 | Two indexes on the same columns | Note |
+| AV006 | A foreign key that may be empty | Note |
+| AV007 | A table with no relationships | Note |
+| AV008 | One column name spelt several ways (`MemberId`, `member_id`, `MEMBERID`) | Note |
+
+Implied relationships are checked when they're shown. A diagram saved by an older AVAERD has no indexes: refresh it
+to check for unindexed keys.
+
+![The health check on the sample shop](docs/manual/images/health.png)
+
 ### Join paths
 
 *Database › Find a Join Path* (Ctrl+J): the shortest chain of relationships between two tables, in either
@@ -158,7 +190,9 @@ hiding and options.
 ### Export
 
 SVG and PNG (exactly what's on screen, in the print look), a Mermaid `erDiagram` (GitHub, GitLab and many wikis
-draw it; *File › Copy as Mermaid*), and a Markdown data dictionary. Only the visible tables are exported.
+draw it; *File › Copy as Mermaid*), and a Markdown data dictionary. Descriptions go into both (a Description column
+in the dictionary, attribute comments in Mermaid), and the dictionary lists each table's row count and indexes; an
+SVG gives each line a title saying what it joins. Only the visible tables are exported.
 
 ```mermaid
 erDiagram
@@ -207,9 +241,10 @@ claude mcp add avaerd -- /path/to/AVAERD --mcp        # Claude Code
 | `open_file` | Opens a SQLite file or a saved `.erd` from the working folder |
 | `schema_overview` | Counts, the most-referred-to tables, tables without a primary key or any relationship, likely missing keys |
 | `list_tables` | Tables and views, optionally filtered by table or column name |
-| `describe_table` | Columns, keys, unique keys, and relationships in and out |
+| `describe_table` | Description, row count, columns (with descriptions), keys, unique keys, indexes, and relationships in and out |
 | `list_relationships` | Every relationship, or one table's, with cardinality and whether it's declared |
 | `find_join_path` | How two tables join, and the SQL |
+| `check_health` | The schema health report (AV001…AV008), as Markdown |
 | `get_mermaid` | A Mermaid diagram of some or all tables, to show inline |
 | `export_diagram` | Writes `.svg`, `.mmd`, `.md` or `.erd` for some or all tables |
 
@@ -252,13 +287,15 @@ tag makes a proper release.
 ```
 AVAERD/
   Model/        Schema (tables, columns, keys, relationships), SchemaReader (the three catalogues),
-                Inference (implied relationships), JoinPath, Db (connections)
+                SqliteComments (descriptions from CREATE TABLE comments), Inference (implied relationships),
+                HealthCheck (the AV001…AV008 checks), JoinPath, Db (connections)
   Diagram/      ErdDiagram (positions, hidden tables, options, .erd files), Metrics, AutoLayout,
-                Scene (shapes, crow's feet) and Router (lines), ErdCanvas and SceneRenderer (Avalonia)
+                Scene (shapes, crow's feet) and Router (lines), LinkTip (what a line joins),
+                ErdCanvas and SceneRenderer (Avalonia)
   Export/       SVG, Mermaid, Markdown, and KeyScript (real keys from implied ones, and its linter)
   Mcp/          The MCP server and its tools
   MainWindow, ConnectionStringDialog, Dialogs (message, question, join path),
-  ImpliedDialogs (review implied relationships, the key script)
+  ImpliedDialogs (review implied relationships, the key script), HealthWindow (schema health)
 samples/        shop.sql and legacy.sql (no declared keys), and the .db files they build
 docs/manual/    The user guide (.docx, .pdf), its builder and its pictures
 tests/          xUnit v3: the sample schema, layout, routing, exports, files, MCP, the window, both servers

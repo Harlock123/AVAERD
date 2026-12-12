@@ -67,7 +67,7 @@ public class McpTests : IDisposable
             Assert.Equal("AVAERD", client.ServerInfo!.Name);
             Assert.Contains("entity-relationship", client.ServerInstructions);
             var names = (await client.ListToolsAsync(cancellationToken: stop.Token)).Select(t => t.Name).Order().ToList();
-            Assert.Equal(["describe_table", "export_diagram", "find_join_path", "get_mermaid", "list_relationships", "list_tables", "open_database", "open_file", "schema_overview"], names);
+            Assert.Equal(["check_health", "describe_table", "export_diagram", "find_join_path", "get_mermaid", "list_relationships", "list_tables", "open_database", "open_file", "schema_overview"], names);
 
             var opened = await client.CallToolAsync("open_database", new Dictionary<string, object?> { ["engine"] = "SQLite", ["connection_string"] = "Data Source=shop.db" }, cancellationToken: stop.Token);
             Assert.NotEqual(true, opened.IsError);

@@ -19,6 +19,9 @@ public static class Metrics
     public const double PadBottom = 6;
     public const double KeyMarkWidth = 24;
     public const double TypeGap = 18;
+    public const double RowsSize = 10.5;
+    public const double RowsCharWidth = 6.4;
+    public const double RowsGap = 14;
     public const double MinWidth = 150;
     public const double ColumnGap = 110;
     public const double RowGap = 36;
@@ -27,7 +30,8 @@ public static class Metrics
     {
         var columns = d.ShownColumns(t);
         var title = TitleText(t);
-        var w = title.Length * TitleCharWidth + 2 * PadX;
+        var rows = d.ShowRowCounts ? RowsText(t) : "";
+        var w = title.Length * TitleCharWidth + 2 * PadX + (rows.Length > 0 ? rows.Length * RowsCharWidth + RowsGap : 0);
         if (columns.Count > 0)
         {
             var name = columns.Max(c => c.Name.Length) * CharWidth;
@@ -41,6 +45,23 @@ public static class Metrics
     /// <summary>The box's title: the name, with the schema when it isn't the default one.</summary>
     public static string TitleText(Table t) =>
         (t.Schema is "main" or "dbo" or "public" ? t.Name : t.FullName) + (t.IsView ? "  (view)" : "");
+
+    /// <summary>A table's approximate row count for its header ("~1.2K rows"), or "" when it isn't known.</summary>
+    public static string RowsText(Table t) => t.RowCount is { } n ? "~" + Count(n) + (n == 1 ? " row" : " rows") : "";
+
+    /// <summary>A count, shortened: 950, 1.2K, 34K, 5.6M, 2.1B.</summary>
+    public static string Count(long n)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        static string Short(double v) => v < 9.95 ? v.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : Math.Round(v).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return n switch
+        {
+            < 1000 => n.ToString(inv),
+            < 999_500 => Short(n / 1e3) + "K",
+            < 999_500_000 => Short(n / 1e6) + "M",
+            _ => Short(n / 1e9) + "B"
+        };
+    }
 
     /// <summary>The middle of a column's row, or of the header when the column isn't shown.</summary>
     public static double RowCenterY(ErdDiagram d, Table t, Box box, string column)

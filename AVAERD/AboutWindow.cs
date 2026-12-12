@@ -93,6 +93,7 @@ public sealed class AboutWindow : Window
                      ("⇢", "Implied relationships, reviewed"),
                      ("⌗", "Real keys scripted from them"),
                      ("⤳", "Join paths as SQL"),
+                     ("✚", "Schema health checks"),
                      ("⇩", "SVG · PNG · Mermaid · Markdown"),
                      ("✦", "MCP tools for AI agents"),
                      ("◐", "Sixteen themes"),

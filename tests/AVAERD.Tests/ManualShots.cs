@@ -80,7 +80,23 @@ public sealed partial class RenderTests
             w.canvas.ResetZoom();
             w.canvas.CenterOn("main.orders");
             Shot(w, dir, "selected-close");
+            // A described column: its description on hover, and in the details panel with the table's indexes.
+            var ordersBox = w.canvas.Diagram!.BoxOf(w.canvas.Diagram.Schema.Get("orders"));
+            w.MouseMove(w.canvas.TranslatePoint(w.canvas.ToView(new Pt(ordersBox.X + 60, ordersBox.Y + Metrics.HeaderHeight + 2.5 * Metrics.RowHeight)), w)!.Value);
+            Settle();
+            Assert.Equal("employee_id", w.canvas.HoveredItem?.Column?.Name);
+            w.canvas.ShowTip();
+            Shot(w, dir, "column-tip");
+            w.MouseMove(new Avalonia.Point(5, 5));
             w.canvas.ZoomToFit();
+
+            // Database › Check Schema Health on the shop: warnings first; choosing one shows its table.
+            Click(w, "Health_Click");
+            Settle();
+            var health = w.OwnedWindows.OfType<HealthWindow>().Single();
+            health.List.SelectedIndex = health.Findings.ToList().FindIndex(f => f.Code == "AV002");
+            ShotDialog(w, dir, "health");
+            w.canvas.Selected = "main.orders";
 
             // Levels of detail.
             Click(w, "Detail_Click", w.mnuKeysOnly);

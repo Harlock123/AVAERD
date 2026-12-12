@@ -9,6 +9,21 @@ public sealed class Column
     public string Type { get; set; } = "";
     public bool Nullable { get; set; }
     public bool PrimaryKey { get; set; }
+
+    /// <summary>The database's comment on the column (MS_Description, COMMENT ON, or a SQLite "--" comment).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Description { get; set; }
+}
+
+/// <summary>An index on a table: its key columns in order (included columns aren't listed).</summary>
+public sealed class TableIndex
+{
+    public string Name { get; set; } = "";
+    public List<string> Columns { get; set; } = [];
+    public bool Unique { get; set; }
+    public bool Primary { get; set; }
+
+    /// <summary>Only some rows (a WHERE clause): it can't be relied on to cover a key.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Partial { get; set; }
 }
 
 /// <summary>A table or view, named "schema.name" (main.orders on SQLite, dbo.Orders, public.orders).</summary>
@@ -21,6 +36,23 @@ public sealed class Table
 
     /// <summary>The column sets that are unique: the primary key and each unique constraint or index.</summary>
     public List<List<string>> UniqueKeys { get; set; } = [];
+
+    /// <summary>The database's comment on the table.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Description { get; set; }
+
+    /// <summary>Its indexes; null when they weren't read (a diagram saved by an older AVAERD, or a view).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<TableIndex>? Indexes { get; set; }
+
+    /// <summary>
+    /// About how many rows it has, from the database's statistics (never by counting); null when the statistics
+    /// don't say (SQLite without ANALYZE, a PostgreSQL table never analysed, a view).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? RowCount { get; set; }
+
+    /// <summary>Whether an index starts with these columns (in any order), so looking rows up by them is quick.</summary>
+    public bool HasIndexOn(IReadOnlyCollection<string> columns) =>
+        Indexes?.Any(i => !i.Partial && i.Columns.Count >= columns.Count &&
+                          i.Columns.Take(columns.Count).All(c => columns.Contains(c, StringComparer.OrdinalIgnoreCase))) == true;
 
     [JsonIgnore] public string FullName => $"{Schema}.{Name}";
 
