@@ -173,7 +173,7 @@ public class ImpliedReviewTests
         Assert.DoesNotContain("ALTER TABLE \"", sql);
         Assert.Contains("--     FOREIGN KEY (\"MEMBERID\") REFERENCES \"MEMBER\" (\"ID\")", sql);
         Assert.Contains("-- Check: PROVIDER.ProviderID isn't declared a key", sql);
-        Assert.All(sql.Split('\n', StringSplitOptions.RemoveEmptyEntries), l => Assert.StartsWith("--", l));
+        Assert.All(sql.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries), l => Assert.StartsWith("--", l));
     }
 
     [Fact]

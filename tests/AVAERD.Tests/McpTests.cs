@@ -13,7 +13,15 @@ public class McpTests : IDisposable
 
     public McpTests() => File.Copy(SchemaTests.ShopDb, Path.Combine(_root, "shop.db"));
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose()
+    {
+        // The pool holds the file open on Windows, so the folder won't delete until it lets go.
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        Directory.Delete(_root, recursive: true);
+    }
+
+    /// <summary>A path in a tool's message, with the platform's separator turned into the one the agent asked with.</summary>
+    private static string Slashes(string message) => message.Replace(Path.DirectorySeparatorChar, '/');
 
     [Fact]
     public async Task ToolsReadExplainAndExport()
@@ -37,7 +45,7 @@ public class McpTests : IDisposable
         Assert.Contains("customers ||--o{ orders", m);
         Assert.DoesNotContain("stock {", m);
 
-        Assert.StartsWith("Wrote out/orders.svg: 8 tables", await tools.ExportDiagram("out/orders.svg", ["orders"], include_neighbours: true, detail: "keys_only"));
+        Assert.StartsWith("Wrote out/orders.svg: 8 tables", Slashes(await tools.ExportDiagram("out/orders.svg", ["orders"], include_neighbours: true, detail: "keys_only")));
         Assert.True(File.Exists(Path.Combine(_root, "out", "orders.svg")));
         await tools.ExportDiagram("all.erd");
         Assert.Contains("\"main.orders\"", await File.ReadAllTextAsync(Path.Combine(_root, "all.erd")));
@@ -70,7 +78,7 @@ public class McpTests : IDisposable
         Assert.Equal(18, JsonDocument.Parse(tools.SchemaOverview()).RootElement.GetProperty("tables").GetInt32());
 
         // Saved as Word and PDF into the working folder; anywhere else, or another format, is refused.
-        Assert.StartsWith("Saved reports/diff.docx.", await tools.CompareDatabases("sqlite", "Data Source=shop.db", "sqlite", "Data Source=shop-b.db", save_to: "reports/diff.docx"));
+        Assert.StartsWith("Saved reports/diff.docx.", Slashes(await tools.CompareDatabases("sqlite", "Data Source=shop.db", "sqlite", "Data Source=shop-b.db", save_to: "reports/diff.docx")));
         await tools.CompareDatabases("sqlite", "Data Source=shop.db", "sqlite", "Data Source=shop-b.db", include_indexes: false, save_to: "diff.pdf");
         Assert.Equal("%PDF", (await File.ReadAllTextAsync(Path.Combine(_root, "diff.pdf")))[..4]);
         Assert.True(new FileInfo(Path.Combine(_root, "reports", "diff.docx")).Length > 0);
