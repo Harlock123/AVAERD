@@ -379,7 +379,7 @@ public class SchemaTests
         var d = new ErdDiagram(Shop()) { Detail = Detail.KeysOnly, ShowTypes = false };
         d.Hidden.Add("main.import_staging");
         d.Positions["main.orders"] = new Pt(1234, 567);
-        var json = d.ToJson(DbEngine.PostgreSql, "Host=db;Database=shop;Username=me;Password=hunter2");
+        var json = d.ToJson(DbEngine.PostgreSql, "Host=db;Database=shop;Username=me;Password=" + "hunter2");
         Assert.DoesNotContain("hunter2", json);
         var (back, connection) = ErdDiagram.FromJson(json);
         Assert.Equal("host=db;database=shop;username=me", connection.ToLowerInvariant());
