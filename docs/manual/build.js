@@ -156,8 +156,8 @@ H2("Downloading and running");
 P("Builds for Windows, macOS and Linux, on Intel/AMD and ARM, are on the project's releases page: **github.com/Harlock123/AVAERD/releases/latest**. Nothing else needs installing: the .NET runtime is included in the single executable.");
 TableOf(["System", "Download", "To run"], [
   ["Windows (x64, x86, ARM64)", "`AVAERD-win-x64.zip` (or `-win-x86`, `-win-arm64`)", "Unzip and run `AVAERD.exe`."],
-  ["macOS (Apple silicon, Intel)", "`AVAERD-osx-arm64.tar.gz` (or `-osx-x64`)", "Untar and run `AVAERD`. The first time, macOS may ask you to allow it in System Settings › Privacy & Security."],
-  ["Linux (x64, ARM64, ARM)", "`AVAERD-linux-x64.tar.gz` (or `-linux-arm64`, `-linux-arm`)", "Untar and run `./AVAERD`."],
+  ["macOS (Apple silicon, Intel)", "`AVAERD-osx-arm64.tar.gz` (or `-osx-x64`)", "Untar and open `AVAERD.app` (drag it to Applications if you like). The first time, right-click it and choose Open."],
+  ["Linux (x64, ARM64, ARM)", "`AVAERD-linux-x64.tar.gz` (or `-linux-arm64`, `-linux-arm`)", "Untar and run `./AVAERD`. Run `./AVAERD install-desktop` once to add it, with its icon, to the app launcher (`uninstall-desktop` takes it out)."],
 ], [2300, 3700, 3360]);
 P("To build it yourself you need the .NET 10 SDK: `dotnet run --project AVAERD` from a copy of the source.");
 H2("The window");
@@ -579,7 +579,10 @@ TableOf(["Command", "What it does"], [
   ["`AVAERD FILE`", "Open a saved diagram (`.erd`) or a SQLite database straight away."],
   ["`AVAERD --mcp [--root FOLDER]`", "Run as an MCP server on standard input and output, with no window (chapter 14)."],
   ["`AVAERD --mcp --help`", "Show the server's options."],
+  ["`AVAERD install-desktop`", "Linux: add AVAERD, with its icon, to the app launcher (writes `~/.local/share/applications/avaerd.desktop`). Run it again after moving the program."],
+  ["`AVAERD uninstall-desktop`", "Linux: take it out of the app launcher again."],
 ], [3400, 5960]);
+P("On macOS the program is inside the app: `AVAERD.app/Contents/MacOS/AVAERD`, which is the path to give for these commands and to an agent.");
 P("Settings (the theme and the implied relationships' colour) are kept in `settings.json` in the AVAERD folder of your user settings: `%APPDATA%\\AVAERD` on Windows, `~/.config/AVAERD` on Linux, `~/Library/Application Support/AVAERD` on macOS.");
 
 H1("Questions and answers");

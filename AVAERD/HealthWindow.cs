@@ -98,7 +98,7 @@ public sealed class HealthWindow : Window
 
     internal ListBox List => _list;
 
-    internal ComboBox Show => _show;
+    internal new ComboBox Show => _show;
 
     private void Fill()
     {

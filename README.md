@@ -226,8 +226,22 @@ ones dashed, above what AVAERD does, its version, and links to the source and th
 ## Getting it
 
 Download the build for your platform from [Releases](https://github.com/Harlock123/AVAERD/releases): Windows,
-macOS and Linux on Intel/AMD and ARM. Unzip or untar it and run `AVAERD` (`AVAERD.exe` on Windows). Nothing to
-install; .NET is inside.
+macOS and Linux on Intel/AMD and ARM. Nothing to install; .NET is inside. Unzip or untar it, then:
+
+- **Windows:** run `AVAERD.exe`.
+- **macOS:** open `AVAERD.app` (drag it to Applications if you like). It isn't signed with a developer
+  certificate, so the first time right-click it and choose Open (or `xattr -dr com.apple.quarantine AVAERD.app`).
+- **Linux:** run `./AVAERD`. To put it in the app launcher (Omarchy's included) with its icon, run
+  `./AVAERD install-desktop` once; again if you move it, and `./AVAERD uninstall-desktop` takes it out. It writes
+  `~/.local/share/applications/avaerd.desktop` and the icon, and needs no root. The entry also offers AVAERD in
+  the file manager's Open With for SQLite databases (`application/vnd.sqlite3`); it doesn't make it the default.
+
+**The icon** (AVAERD's own): two tables joined by a crow's-foot relationship line, on a dark panel. It is drawn in
+`AVAERD/Assets/Icon/AppIcon.svg` (and `AppIcon-small.svg`, simpler, for 16 to 24 px); `make-icons.sh` beside them
+renders `AppIcon.ico` (the Windows .exe's `ApplicationIcon`, and every window's icon by `App.axaml`'s style),
+`AppIcon.png` (the Linux desktop entry's) and `AppIcon.icns` (the macOS app bundle's). The build puts the macOS
+program in `AVAERD.app` with the icon and `packaging/macos/Info.plist`, on Linux like everything else: the SDK has
+already signed the program ad hoc, which is all Apple silicon asks.
 
 `AVAERD FILE` opens a saved diagram or a SQLite database straight away. Try `samples/shop.db`, a made-up shop
 with composite keys, self-references, a one-to-one table, a view, a table with no primary key, and an audit log
@@ -248,6 +262,8 @@ AVAERD is also a [Model Context Protocol](https://modelcontextprotocol.io) serve
 AVAERD --mcp [--root FOLDER]
 claude mcp add avaerd -- /path/to/AVAERD --mcp        # Claude Code
 ```
+
+On macOS the program is inside the app: `AVAERD.app/Contents/MacOS/AVAERD`.
 
 | Tool | What it does |
 |---|---|

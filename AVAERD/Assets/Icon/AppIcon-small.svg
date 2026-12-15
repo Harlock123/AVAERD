@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" shape-rendering="crispEdges">
+  <!-- AppIcon.svg drawn on a 16-pixel grid for the smallest sizes (16 to 24): two tables, whole pixels, and the
+       line that joins them. -->
+  <rect x="0" y="0" width="16" height="16" rx="3.5" fill="#1a1b26" shape-rendering="geometricPrecision"/>
+  <rect x="0.5" y="0.5" width="15" height="15" rx="3" fill="none" stroke="#7dcfff" stroke-opacity="0.6" stroke-width="1" shape-rendering="geometricPrecision"/>
+  <rect x="8" y="4" width="4" height="1" fill="#e0af68"/>
+  <rect x="11" y="4" width="1" height="5" fill="#e0af68"/>
+  <rect x="2" y="2" width="6" height="2" fill="#2ac3de"/>
+  <rect x="2" y="4" width="6" height="4" fill="#c0caf5"/>
+  <rect x="3" y="5" width="3" height="1" fill="#414868"/>
+  <rect x="8" y="9" width="6" height="2" fill="#2ac3de"/>
+  <rect x="8" y="11" width="6" height="3" fill="#c0caf5"/>
+  <rect x="9" y="12" width="3" height="1" fill="#414868"/>
+</svg>

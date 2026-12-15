@@ -20,9 +20,12 @@ public static class ErdServer
 
     public const string Usage = """
         AVAERD --mcp [--root FOLDER]
+        AVAERD install-desktop | uninstall-desktop
 
-          --mcp          Serve the Model Context Protocol on stdin and stdout for an AI agent, with no window.
-          --root FOLDER  The working folder that file paths start from, and stay inside (default: the current folder).
+          --mcp              Serve the Model Context Protocol on stdin and stdout for an AI agent, with no window.
+          --root FOLDER      The working folder that file paths start from, and stay inside (default: the current folder).
+          install-desktop    Linux: add AVAERD, with its icon, to the app launcher (~/.local/share/applications).
+          uninstall-desktop  Linux: take it out again.
         """;
 
     public const string Instructions = """

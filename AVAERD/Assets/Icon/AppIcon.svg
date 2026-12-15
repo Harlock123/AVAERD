@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- AVAERD's icon: two tables, header and columns, joined by a relationship line in crow's-foot notation
+       (one parent, many children), on a dark panel. The source of AppIcon.ico, AppIcon.png and AppIcon.icns
+       (with AppIcon-small.svg for the smallest sizes): run make-icons.sh beside it after changing it. -->
+  <defs>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#24283b"/>
+      <stop offset="1" stop-color="#16161e"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="url(#panel)"/>
+  <rect x="8.5" y="8.5" width="239" height="239" rx="51.5" fill="none" stroke="#7dcfff" stroke-opacity="0.55" stroke-width="5"/>
+  <!-- the relationship: two bars at the parent (exactly one), a crow's foot at the child (many) -->
+  <g fill="none" stroke="#e0af68" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M124 84 H178 V136"/>
+    <path d="M140 70 V98 M152 70 V98"/>
+    <path d="M178 112 L160 136 M178 112 L196 136"/>
+  </g>
+  <!-- the parent table -->
+  <rect x="34" y="40" width="94" height="96" rx="9" fill="#c0caf5"/>
+  <path d="M43 40 H119 A9 9 0 0 1 128 49 V66 H34 V49 A9 9 0 0 1 43 40 Z" fill="#2ac3de"/>
+  <g fill="#414868">
+    <rect x="44" y="78" width="56" height="9" rx="3"/>
+    <rect x="44" y="96" width="70" height="9" rx="3"/>
+    <rect x="44" y="114" width="46" height="9" rx="3"/>
+  </g>
+  <!-- the child table -->
+  <rect x="128" y="136" width="94" height="84" rx="9" fill="#c0caf5"/>
+  <path d="M137 136 H213 A9 9 0 0 1 222 145 V162 H128 V145 A9 9 0 0 1 137 136 Z" fill="#2ac3de"/>
+  <g fill="#414868">
+    <rect x="138" y="174" width="64" height="9" rx="3"/>
+    <rect x="138" y="192" width="48" height="9" rx="3"/>
+  </g>
+</svg>

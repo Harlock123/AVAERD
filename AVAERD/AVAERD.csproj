@@ -8,6 +8,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <Version>0.4.2</Version>
+    <!-- The .exe's icon on Windows (Explorer, shortcuts, the taskbar). Assets/Icon/make-icons.sh makes it. -->
+    <ApplicationIcon>Assets\Icon\AppIcon.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
@@ -30,6 +32,13 @@
     <!-- The MCP server (AVAERD with the mcp option): the official C# MCP SDK, over stdio. -->
     <PackageReference Include="ModelContextProtocol.Core" Version="2.3.0" />
     <PackageReference Include="SyntaxColorizer" Version="1.2.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Every window's icon (App.axaml's Window style): the title bar, and the taskbar on Windows and X11. -->
+    <AvaloniaResource Include="Assets\Icon\AppIcon.ico" />
+    <!-- The 512 px picture install-desktop puts beside the Linux desktop entry. -->
+    <EmbeddedResource Include="Assets\Icon\AppIcon.png" LogicalName="AppIcon.png" />
   </ItemGroup>
 
   <ItemGroup>

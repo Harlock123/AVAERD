@@ -5,5 +5,9 @@
     <Application.Styles>
         <FluentTheme />
         <StyleInclude Source="avares://SyntaxColorizer/Controls/SyntaxHighlightingTextBox.axaml" />
+        <!-- Every window (the main one, every dialog, the message boxes) wears the icon, so a new one does too. -->
+        <Style Selector=":is(Window)">
+            <Setter Property="Icon" Value="/Assets/Icon/AppIcon.ico" />
+        </Style>
     </Application.Styles>
 </Application>

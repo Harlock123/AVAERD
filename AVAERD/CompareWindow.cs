@@ -84,7 +84,7 @@ public sealed class CompareWindow : Window
 
     internal ListBox List => _list;
 
-    internal ComboBox Show => _show;
+    internal new ComboBox Show => _show;
 
     private void Fill()
     {

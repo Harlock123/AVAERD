@@ -8,6 +8,8 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // Linux: put AVAERD in the app launcher, with its icon (or take it out); no window opens.
+        if (DesktopEntry.IsCommand(args)) return DesktopEntry.Run(args[0].ToLowerInvariant(), Console.Out, Console.Error);
         // AVAERD --mcp: the MCP server for AI agents on stdio, with no window (see Mcp/ErdServer).
         if (args.Contains("--mcp", StringComparer.OrdinalIgnoreCase))
             return Mcp.ErdServer.RunStdio(args);

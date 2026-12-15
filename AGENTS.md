@@ -82,6 +82,13 @@ sqlite3 samples/shop.db < samples/shop.sql                 # rebuild the sample 
   and SQL Server; run it with servers (README) after touching a reader.
 - **MCP tools**: a `[Description]` on the tool and every parameter (snake_case), a place in
   `McpTests.ServesTheProtocol`'s list, paths through `ErdTools.InsideRoot`.
+- **The icon** is drawn in `Assets/Icon/AppIcon.svg` (and `AppIcon-small.svg` for 16 to 24 px); run
+  `Assets/Icon/make-icons.sh` after changing either and commit the `.ico`, `.png` and `.icns` it writes. Every
+  window gets the icon from a style in `App.axaml`, so new windows need nothing (add the new type to
+  `RenderTests.EveryWindow_WearsTheIcon`'s list, which fails until you do). On macOS the build puts the program in
+  `AVAERD.app` (`packaging/macos/Info.plist`; keep its version in step with the csproj's); on Linux,
+  `AVAERD install-desktop` (`DesktopEntry.cs`, run by `Program` before any window) writes a desktop entry whose
+  `StartupWMClass` is the window's X11 class, `AVAERD`.
 - **Text in the window that may contain `_`** goes in a `TextBlock`, not as a string `Content`, which treats `_`
   as an access key.
 

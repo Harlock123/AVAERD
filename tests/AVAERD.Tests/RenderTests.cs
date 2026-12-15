@@ -35,6 +35,7 @@ public sealed partial class RenderTests
         }
         Assert.True(open.IsCompletedSuccessfully);
         Assert.Contains("shop.db", window.Title);
+        EveryWindow_WearsTheIcon(window.canvas.Diagram!);
         // Selecting a table fills the details panel: its name, columns and both kinds of relationship.
         window.canvas.Selected = "main.orders";
         var details = window.pnlDetails;
