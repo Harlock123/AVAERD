@@ -156,7 +156,7 @@ H2("Downloading and running");
 P("Builds for Windows, macOS and Linux, on Intel/AMD and ARM, are on the project's releases page: **github.com/Harlock123/AVAERD/releases/latest**. Nothing else needs installing: the .NET runtime is included in the single executable.");
 TableOf(["System", "Download", "To run"], [
   ["Windows (x64, x86, ARM64)", "`AVAERD-win-x64.zip` (or `-win-x86`, `-win-arm64`)", "Unzip and run `AVAERD.exe`."],
-  ["macOS (Apple silicon, Intel)", "`AVAERD-osx-arm64.tar.gz` (or `-osx-x64`)", "Untar and open `AVAERD.app` (drag it to Applications if you like). The first time, right-click it and choose Open."],
+  ["macOS (Apple silicon, Intel)", "`AVAERD-osx-arm64.tar.gz` (or `-osx-x64`)", "Untar and open `AVAERD.app` (drag it to Applications if you like). The first time macOS won't open it (no Apple developer ID): click Open Anyway in System Settings › Privacy & Security. If it says the app is damaged, run `xattr -dr com.apple.quarantine AVAERD.app` in Terminal once."],
   ["Linux (x64, ARM64, ARM)", "`AVAERD-linux-x64.tar.gz` (or `-linux-arm64`, `-linux-arm`)", "Untar and run `./AVAERD`. Run `./AVAERD install-desktop` once to add it, with its icon, to the app launcher (`uninstall-desktop` takes it out)."],
 ], [2300, 3700, 3360]);
 P("To build it yourself you need the .NET 10 SDK: `dotnet run --project AVAERD` from a copy of the source.");

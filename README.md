@@ -229,8 +229,11 @@ Download the build for your platform from [Releases](https://github.com/Harlock1
 macOS and Linux on Intel/AMD and ARM. Nothing to install; .NET is inside. Unzip or untar it, then:
 
 - **Windows:** run `AVAERD.exe`.
-- **macOS:** open `AVAERD.app` (drag it to Applications if you like). It isn't signed with a developer
-  certificate, so the first time right-click it and choose Open (or `xattr -dr com.apple.quarantine AVAERD.app`).
+- **macOS:** open `AVAERD.app` (drag it to Applications if you like). It isn't signed with an Apple developer ID,
+  so the first time macOS won't open it: choose Done, then open **System Settings › Privacy & Security**, scroll
+  down to the note about AVAERD and click **Open Anyway**. If macOS says instead that the app "is damaged", run
+  `xattr -dr com.apple.quarantine AVAERD.app` in Terminal once, in the folder it is in.
+- **Any system:** `AVAERD --version` (or `-v`) prints the version and opens no window.
 - **Linux:** run `./AVAERD`. To put it in the app launcher (Omarchy's included) with its icon, run
   `./AVAERD install-desktop` once; again if you move it, and `./AVAERD uninstall-desktop` takes it out. It writes
   `~/.local/share/applications/avaerd.desktop` and the icon, and needs no root. The entry also offers AVAERD in
@@ -239,9 +242,10 @@ macOS and Linux on Intel/AMD and ARM. Nothing to install; .NET is inside. Unzip 
 **The icon** (AVAERD's own): two tables joined by a crow's-foot relationship line, on a dark panel. It is drawn in
 `AVAERD/Assets/Icon/AppIcon.svg` (and `AppIcon-small.svg`, simpler, for 16 to 24 px); `make-icons.sh` beside them
 renders `AppIcon.ico` (the Windows .exe's `ApplicationIcon`, and every window's icon by `App.axaml`'s style),
-`AppIcon.png` (the Linux desktop entry's) and `AppIcon.icns` (the macOS app bundle's). The build puts the macOS
-program in `AVAERD.app` with the icon and `packaging/macos/Info.plist`, on Linux like everything else: the SDK has
-already signed the program ad hoc, which is all Apple silicon asks.
+`AppIcon.png` (the Linux desktop entry's) and `AppIcon.icns` (the macOS app bundle's). The macOS builds are made
+on a Mac (`macos-15` in CI): the program goes in `AVAERD.app` with the icon and `packaging/macos/Info.plist`, and
+`codesign` seals the whole bundle (ad hoc). CI also checks every download is one file with everything inside
+(`tools/check_single_file.py`) and that every Windows `.exe` carries the icon (`tools/check_exe_icon.py`).
 
 `AVAERD FILE` opens a saved diagram or a SQLite database straight away. Try `samples/shop.db`, a made-up shop
 with composite keys, self-references, a one-to-one table, a view, a table with no primary key, and an audit log
